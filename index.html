@@ -756,6 +756,7 @@
   .adm-coin-row { display: flex; gap: 8px; margin-top: 10px; }
   .adm-coin-row input { flex: 1; min-width: 0; }
 </style>
+<style>.st-n{display:none !important}</style>
 </head>
 <body>
 <div class="toast" id="toast" role="status"></div>
@@ -1550,14 +1551,14 @@
   const SUPABASE_KEY = 'sb_publishable_lMpCoyJv4cAiiub3QKtcLg_w9kG_PxT';
   const sb = (window.supabase && SUPABASE_URL.indexOf('ВАШ') === -1)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-  const CL = { uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
+  const CL = { dm: {}, uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
   const ERR_RU = {
     'not enough coins': 'Недостаточно монет', 'already owned': 'Уже куплено', 'not owned': 'Сначала купите это в магазине',
     'forbidden': 'Нет прав администратора', 'player not found': 'Игрок не найден', 'already friends': 'Вы уже друзья',
     'already in lobby': 'Вы уже состоите в лобби', 'lobby full': 'Лобби заполнено', 'wrong password': 'Неверный пароль',
     'lobby not found': 'Лобби не найдено', 'not owner': 'Только создатель может удалить лобби', 'not in lobby': 'Вы не в этом лобби',
     'no color credits': 'Нет смен цвета. Купите в магазине', 'icon too big': 'Картинка слишком большая', 'self': 'Нельзя добавить себя',
-    'no request': 'Заявка не найдена', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
+    'no request': 'Заявка не найдена', 'already in party': 'Вы или игрок уже в лобби', 'not friends': 'Это не ваш друг', 'already searching': 'Поиск уже идёт', 'party busy': 'Напарник занят', 'not captain': 'Только капитан может это сделать', 'bad phase': 'Матч ещё не начался', 'not in match': 'Вы не в этом матче', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
   };
   function cloudErr(e) {
     const m = (e && e.message) || '';
@@ -1571,7 +1572,7 @@
   }
   function rowToLocal(r) {
     return {
-      _cloud: true, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
+      _cloud: true, elo: r.elo | 0, matchesPlayed: r.matches_played | 0, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
       verified: !!r.verified, snow: !!r.snow, nickChangedAt: r.nick_changed_at ? Date.parse(r.nick_changed_at) : 0,
       coins: r.coins | 0, frame: r.frame || null,
       owned: { frames: r.owned_frames || [], hideId: !!r.owned_hide_id, icon: !!r.owned_icon },
@@ -1582,7 +1583,10 @@
     const u = loadUsers();
     rows.forEach(r => {
       if (!r || !r.id) return;
-      u[r.id] = Object.assign(u[r.id] || freshAccount(), rowToLocal(r));
+      const cur = u[r.id] || freshAccount();
+      const loc = rowToLocal(r);
+      loc.stats = Object.assign({}, freshAccount().stats, cur.stats || {}, { matches: loc.matchesPlayed });
+      u[r.id] = Object.assign(cur, loc);
       delete u[r.id].password;
     });
     saveJSON(USERS_KEY, u);
@@ -1674,6 +1678,7 @@
   async function pollCloud() {
     if (!sb || !currentId) return;
     await refreshSocial();
+    await refreshParty();
     if (!$('friendsPage').classList.contains('hidden')) renderFriends();
     const lobbyOpen = !$('lobbyPage').classList.contains('hidden');
     if (!lobbyOpen && !roomId) return;
@@ -1684,7 +1689,7 @@
     CL.sig = sig;
     if (roomId) renderRoom(); else renderLobbyList();
   }
-  function afterLogin() { refreshSocial(); refreshLobbies(); }
+  function afterLogin() { refreshSocial(); refreshParty(); refreshLobbies(); }
 
   function freshAccount() {
     return {
@@ -2089,19 +2094,26 @@
     }
   }
 
+  function penalize(n) {
+    if (!sb) return;
+    sb.rpc('apply_penalty', { p_amount: n }).then(r => {
+      if (!r.error && r.data) { cacheRows([r.data]); updateHeader(); if (currentId) renderProfile(); }
+    });
+  }
   function applyNoAcceptPenalty() {
     const p = getProfile(currentId);
     if (p.warns < 1) {
       patchUser(currentId, { warns: 1 });
       return 'Вы не приняли матч вовремя. Предупреждение 1 из 2. При следующем отказе: блокировка 10 минут и -40 elo.';
     }
-    patchUser(currentId, { warns: 0, blockedUntil: Date.now() + 10 * MIN, elo: Math.max(0, p.elo - 40) });
+    patchUser(currentId, { warns: 0, blockedUntil: Date.now() + 10 * MIN });
+    penalize(40);
     return 'Повторный отказ от матча: блокировка 10 минут и -40 elo.';
   }
 
   function applyLeavePenalty() {
     const p = getProfile(currentId);
-    patchUser(currentId, { blockedUntil: Date.now() + 15 * MIN, elo: Math.max(0, p.elo - 60) });
+    patchUser(currentId, { blockedUntil: Date.now() + 15 * MIN });
   }
 
   function setNotice(text, bad) {
@@ -2125,14 +2137,10 @@
     }
   }
 
-  $('partyLeave').addEventListener('click', () => {
-    const p = getProfile(currentId);
-    if (!p || !p.party) return;
-    const partnerId = p.party;
-    patchUser(currentId, { party: null });
-    const partner = getProfile(partnerId);
-    if (partner && partner.party === currentId) patchUser(partnerId, { party: null });
-    renderParty();
+  $('partyLeave').addEventListener('click', async () => {
+    await sb.rpc('party_leave');
+    if (M.state === 'searching') { clearMatchTimers(); setPlayState('idle'); }
+    await refreshParty();
   });
 
   // ===== ИГРАТЬ: режимы, поиск, подтверждение =====
@@ -2176,17 +2184,25 @@
   document.querySelectorAll('.mode-btn').forEach(b =>
     b.addEventListener('click', () => selectMode(Number(b.dataset.mode))));
 
-  function startSearch() {
-    if (M.state !== 'idle' || blockedRemaining() > 0) return;
+  function startSearchUi() {
+    if (M.state !== 'idle') return;
     clearNotice();
     setPlayState('searching');
     M.startedAt = Date.now();
     $('timer').textContent = '00:00';
+    clearInterval(M.tick);
     M.tick = setInterval(() => { $('timer').textContent = fmt(Date.now() - M.startedAt); }, 250);
-    M.found = setTimeout(onFound, 3000 + Math.random() * 3000);
   }
 
-  function cancelSearch() {
+  async function startSearch() {
+    if (M.state !== 'idle' || blockedRemaining() > 0 || !sb) return;
+    const r = await sb.rpc('queue_join', { p_mode: playMode });
+    if (r.error) return setNotice(cloudErr(r.error), true);
+    startSearchUi();
+  }
+
+  async function cancelSearch() {
+    if (sb) await sb.rpc('queue_leave');
     clearMatchTimers();
     setPlayState('idle');
   }
@@ -2246,79 +2262,161 @@
     }
   }
 
-  function onFound() {
-    clearInterval(M.tick); M.tick = null;
-    clearTimeout(M.found); M.found = null;
-    const total = MODES[playMode].total;
-    const me = getProfile(currentId);
-    M.accepted = new Array(total).fill(false);
-    const hasParty = !!(me.party && getProfile(me.party));
-    if (hasParty) M.accepted[1] = true;
-    for (let i = 1; i < total; i++) {
-      if (M.accepted[i]) continue;
-      if (Math.random() < 0.9) {
-        M.others.push(setTimeout(() => acceptPlayer(i), 800 + Math.random() * 4500));
-      }
-    }
-    M.left = CONFIRM_SECONDS;
-    $('mSub').textContent = MODES[playMode].title + ' · ' + total + ' игроков';
-    buildGrid(total);
+  function endMatchLocal() {
+    clearMatchTimers();
+    clearLobbyTimers();
+    M.matchId = null; M.mState = null; M.opening = false; M.pageOpen = false; M.finishing = false;
+    M.phase = ''; M.msgLast = 0; M.messages = [];
+    $('matchOverlay').classList.add('hidden');
+    closeMatchPage();
+    setPlayState('idle');
+  }
+
+  function orderedPlayers(ms) {
+    const me = ms.players.find(p => p.id === currentId);
+    return [me].concat(ms.players.filter(p => p.id !== currentId));
+  }
+
+  function showConfirm(ms) {
+    clearMatchTimers();
+    playMode = ms.mode;
+    const list = orderedPlayers(ms);
+    M.accepted = list.map(p => !!p.accepted);
+    M.left = ms.left;
+    $('mSub').textContent = MODES[ms.mode].title + ' · ' + list.length + ' игроков';
+    buildGrid(list.length);
     updateSquares();
     updateRing();
     setConfirmView('confirm');
-    setPlayState('confirm');
-    $('matchOverlay').classList.remove('hidden');
-    M.confirmTick = setInterval(() => {
-      M.left -= 1;
-      updateRing();
-      if (M.left <= 0) timeoutMatch();
-    }, 1000);
-  }
-
-  function acceptPlayer(i) {
-    if (M.state !== 'confirm' || M.accepted[i]) return;
-    M.accepted[i] = true;
-    updateSquares();
-    if (M.accepted.every(Boolean)) succeedMatch();
-  }
-
-  function succeedMatch() {
-    clearMatchTimers();
-    setConfirmView('ready');
-    setPlayState('inmatch');
-    setTimeout(() => {
-      $('matchOverlay').classList.add('hidden');
-      openMatchPage();
-    }, 1400);
-  }
-
-  function timeoutMatch() {
-    clearMatchTimers();
-    const msg = M.accepted[0] ? 'Не все игроки приняли матч. Поиск отменён.' : applyNoAcceptPenalty();
-    $('matchOverlay').classList.add('hidden');
-    setPlayState('idle');
-    setNotice(msg, !M.accepted[0]);
-    refreshBlock();
-  }
-
-  function declineMatch() {
-    clearMatchTimers();
-    const msg = applyNoAcceptPenalty();
-    $('matchOverlay').classList.add('hidden');
-    setPlayState('idle');
-    setNotice(msg, true);
-    refreshBlock();
-  }
-
-  $('acceptBtn').addEventListener('click', () => {
-    acceptPlayer(0);
     if (M.accepted[0]) {
       $('acceptBtn').disabled = true;
       $('acceptBtn').textContent = 'ОЖИДАНИЕ...';
       $('declineBtn').disabled = true;
     }
+    setPlayState('confirm');
+    $('matchOverlay').classList.remove('hidden');
+    M.confirmTick = setInterval(() => {
+      M.left = Math.max(0, M.left - 1);
+      updateRing();
+    }, 1000);
+  }
+
+  function updateConfirm(ms) {
+    M.accepted = orderedPlayers(ms).map(p => !!p.accepted);
+    M.left = ms.left;
+    updateSquares();
+    updateRing();
+  }
+
+  async function refreshMatchMsgs() {
+    if (!sb || !M.matchId || !M.pageOpen) return;
+    const r = await sb.rpc('match_msgs', { p_match: M.matchId, p_after: M.msgLast || 0 });
+    if (r.error || !r.data || !r.data.length) return;
+    r.data.forEach(m => {
+      M.msgLast = Math.max(M.msgLast || 0, m.id);
+      const p = getProfile(m.from);
+      M.messages.push({ from: p ? p.nick : 'Игрок', team: !!m.to_team, mine: m.from === currentId, text: m.text });
+    });
+    renderChat();
+  }
+
+  async function syncMatch() {
+    if (!M.matchId) return;
+    const r = await sb.rpc('match_state', { p_match: M.matchId });
+    if (r.error || !r.data) { endMatchLocal(); return; }
+    const ms = r.data;
+    const first = !M.mState;
+    await fetchProfiles(ms.players.map(p => p.id), !first);
+    M.mState = ms;
+    const mine = ms.players.find(p => p.id === currentId);
+    if (!mine) { endMatchLocal(); return; }
+
+    if (ms.phase === 'confirm') {
+      if (M.state !== 'confirm') showConfirm(ms); else updateConfirm(ms);
+    } else if (ms.phase === 'lobby' || ms.phase === 'playing') {
+      if (!M.opening) {
+        M.opening = true;
+        const wasConfirm = M.state === 'confirm';
+        clearMatchTimers();
+        if (wasConfirm) {
+          M.accepted = M.accepted.map(() => true);
+          updateSquares();
+          setConfirmView('ready');
+        }
+        setPlayState('inmatch');
+        setTimeout(() => {
+          if (!M.matchId) return;
+          $('matchOverlay').classList.add('hidden');
+          openMatchPage(M.mState);
+        }, wasConfirm ? 1200 : 0);
+      } else if (M.pageOpen) {
+        if (ms.phase === 'playing' && M.phase === 'lobby') { M.mState = ms; enterPlayingUi(); }
+        if (M.phase === 'lobby') { M.lobbyLeft = ms.left; renderTimer(); }
+        await refreshMatchMsgs();
+      }
+    } else if (ms.phase === 'done') {
+      if (M.finishing) return;
+      M.finishing = true;
+      const win = mine.team === ms.winner;
+      applyMatchResult(win, M.photo, mine.delta || 0);
+      endMatchLocal();
+      syncMe().then(() => { updateHeader(); renderProfile(); });
+    } else {
+      const prev = M.state;
+      endMatchLocal();
+      if (prev === 'confirm') {
+        const msg = mine.accepted ? 'Не все игроки приняли матч. Поиск отменён.' : applyNoAcceptPenalty();
+        setNotice(msg, !mine.accepted);
+      } else {
+        setNotice('Матч отменён: игрок вышел или время ожидания истекло.', true);
+      }
+      refreshBlock();
+      syncMe().then(() => { updateHeader(); renderProfile(); });
+    }
+  }
+
+  async function matchPoll() {
+    if (!sb || !currentId || M.polling) return;
+    M.polling = true;
+    try {
+      if (M.matchId) { await syncMatch(); return; }
+      const r = await sb.rpc('queue_status');
+      if (r.error || !r.data) return;
+      const st = r.data;
+      if (st.state === 'searching') {
+        if (M.state === 'idle') { selectMode(st.mode); startSearchUi(); }
+      } else if (st.state === 'match') {
+        M.matchId = st.match; M.mState = null; M.opening = false; M.pageOpen = false; M.finishing = false;
+        clearMatchTimers();
+        await syncMatch();
+      } else if (M.state === 'searching') {
+        clearMatchTimers();
+        setPlayState('idle');
+      }
+    } catch (e) {
+    } finally {
+      M.polling = false;
+    }
+  }
+  setInterval(matchPoll, 2000);
+
+  $('acceptBtn').addEventListener('click', async () => {
+    if (!M.matchId) return;
+    const r = await sb.rpc('match_accept', { p_match: M.matchId });
+    if (r.error) return setNotice(cloudErr(r.error), true);
+    M.accepted[0] = true;
+    updateSquares();
+    $('acceptBtn').disabled = true;
+    $('acceptBtn').textContent = 'ОЖИДАНИЕ...';
+    $('declineBtn').disabled = true;
   });
-  $('declineBtn').addEventListener('click', declineMatch);
+  $('declineBtn').addEventListener('click', async () => {
+    if (M.matchId) await sb.rpc('match_decline', { p_match: M.matchId });
+    const msg = applyNoAcceptPenalty();
+    endMatchLocal();
+    setNotice(msg, true);
+    refreshBlock();
+  });
 
   // ===== СТРАНИЦА МАТЧА =====
   function genBot(used) {
@@ -2329,41 +2427,41 @@
     return { id: genId(), nick: nick, elo: Math.floor(Math.random() * 290) * 10, avatar: null, bot: true };
   }
 
-  function openMatchPage() {
-    const me = getProfile(currentId);
-    const total = MODES[playMode].total;
-    const half = total / 2;
-
-    const players = [{ id: me.id, nick: me.nick, elo: me.elo, avatar: me.avatar, me: true, invited: true }];
-    if (me.party) {
-      const partner = getProfile(me.party);
-      if (partner) players.push({ id: partner.id, nick: partner.nick, elo: partner.elo, avatar: partner.avatar, invited: true });
+  function enterPlayingUi() {
+    M.phase = 'playing';
+    clearLobbyTimers();
+    $('captainOverlay').classList.add('hidden');
+    $('openCaptainBtn').classList.add('hidden');
+    renderTimer();
+    if (M.isCaptain) {
+      $('mpStatus').textContent = 'Матч начался. Как капитан, после игры прикрепите фото итогов и завершите матч.';
+      $('resultCard').classList.remove('hidden');
+    } else {
+      $('mpStatus').textContent = 'Матч начался. Капитан завершит матч и прикрепит итоги.';
     }
-    const used = players.map(p => p.nick);
-    while (players.length < total) {
-      const b = genBot(used);
-      b.invited = false;
-      players.push(b);
-    }
+  }
 
-    M.teamA = players.slice(0, half);
-    M.teamB = players.slice(half);
-    M.teamA.forEach(p => { p.cap = false; });
-    M.teamB.forEach(p => { p.cap = false; });
-    pick(M.teamA).cap = true;
-    pick(M.teamB).cap = true;
+  function openMatchPage(ms) {
+    M.pageOpen = true;
+    const players = ms.players.map(pl => {
+      const p = getProfile(pl.id);
+      return { id: pl.id, nick: p ? p.nick : 'Игрок', elo: p ? p.elo : 0, avatar: p ? p.avatar : null,
+        me: pl.id === currentId, cap: !!pl.cap, invited: true, bot: false, team: pl.team };
+    });
+    M.teamA = players.filter(p => p.team === 0);
+    M.teamB = players.filter(p => p.team === 1);
     M.players = players;
     M.isCaptain = players.some(p => p.me && p.cap);
-
-    M.map = pick(MAPS);
-    M.phase = 'lobby';
-    M.lobbyLeft = LOBBY_SECONDS;
+    M.map = ms.map;
+    M.phase = ms.phase;
+    M.lobbyLeft = ms.left;
     M.photo = null;
     M.result = null;
     M.chatTab = 'all';
     M.messages = [];
+    M.msgLast = 0;
 
-    $('mpMode').textContent = MODES[playMode].title + ' · ' + total + ' игроков';
+    $('mpMode').textContent = MODES[ms.mode].title + ' · ' + players.length + ' игроков';
     $('mapName').textContent = M.map;
     $('resultCard').classList.add('hidden');
     $('photoBox').classList.add('hidden');
@@ -2382,18 +2480,19 @@
     clearLobbyTimers();
     M.lobbyTick = setInterval(() => {
       if (M.phase !== 'lobby') return;
-      M.lobbyLeft -= 1;
+      M.lobbyLeft = Math.max(0, M.lobbyLeft - 1);
       renderTimer();
-      if (M.lobbyLeft <= 0) cancelLobby();
     }, 1000);
 
-    if (M.isCaptain) {
+    if (ms.phase === 'playing') {
+      enterPlayingUi();
+    } else if (M.isCaptain) {
       renderCaptainList();
       $('captainOverlay').classList.remove('hidden');
     } else {
-      $('mpStatus').textContent = 'Ожидайте, капитан пригласит игроков и начнёт матч';
-      M.botCapTimer = setTimeout(() => startMatch(true), 5000 + Math.random() * 5000);
+      $('mpStatus').textContent = 'Ожидайте, капитан начнёт матч';
     }
+    refreshMatchMsgs();
   }
 
   function closeMatchPage() {
@@ -2507,29 +2606,14 @@
     renderCaptainList();
     $('captainOverlay').classList.remove('hidden');
   });
-  $('capStartBtn').addEventListener('click', () => startMatch(false));
+  $('capStartBtn').addEventListener('click', () => startMatch());
 
   // Старт матча. Результат прикрепляет только капитан.
-  function startMatch(auto) {
-    if (M.phase !== 'lobby') return;
-    clearLobbyTimers();
-    M.phase = 'playing';
-    $('captainOverlay').classList.add('hidden');
-    $('openCaptainBtn').classList.add('hidden');
-    renderTimer();
-    if (M.isCaptain) {
-      $('mpStatus').textContent = 'Матч начался. Как капитан, после игры прикрепите фото итогов и завершите матч.';
-      $('resultCard').classList.remove('hidden');
-    } else {
-      $('mpStatus').textContent = 'Матч начался' + (auto ? ' капитаном' : '') + '. Капитан завершит матч и прикрепит итоги.';
-      M.botFinishTimer = setTimeout(botFinish, 10000 + Math.random() * 10000);
-    }
-  }
-
-  // Если вы не капитан, итог фиксирует капитан-бот
-  function botFinish() {
-    if (M.phase !== 'playing') return;
-    applyMatchResult(Math.random() < 0.5, null);
+  async function startMatch() {
+    if (M.phase !== 'lobby' || !M.matchId) return;
+    const r = await sb.rpc('match_start', { p_match: M.matchId });
+    if (r.error) return setNotice(cloudErr(r.error), true);
+    await syncMatch();
   }
 
   function cancelLobby() {
@@ -2582,9 +2666,8 @@
   }
 
   // Начисление очков: победа +50…+80, поражение -60…-100
-  function applyMatchResult(win, photo) {
+  function applyMatchResult(win, photo, delta) {
     clearLobbyTimers();
-    const delta = win ? 50 + Math.floor(Math.random() * 31) : -(60 + Math.floor(Math.random() * 41));
     const p = getProfile(currentId);
     const map = M.map;
     const stats = Object.assign({}, p.stats, { matches: p.stats.matches + 1 });
@@ -2595,16 +2678,10 @@
     const history = [{ map: map, win: win, score: '—', kills: null, deaths: null, delta: delta,
       photo: photo, pending: true, at: Date.now() }].concat(p.history);
     patchUser(currentId, {
-      elo: Math.max(0, p.elo + delta),
       stats: stats,
       maps: maps,
-      history: history,
-      party: null
+      history: history
     });
-    if (p.party) {
-      const partner = getProfile(p.party);
-      if (partner && partner.party === currentId) patchUser(p.party, { party: null });
-    }
     M.phase = '';
     M.photo = null;
     M.result = null;
@@ -2616,25 +2693,23 @@
     updateHeader();
   }
 
-  $('finishBtn').addEventListener('click', () => {
+  $('finishBtn').addEventListener('click', async () => {
     if (!M.isCaptain || !M.photo || !M.result || M.phase !== 'playing') return;
-    applyMatchResult(M.result === 'win', M.photo);
+    const r = await sb.rpc('match_finish', { p_match: M.matchId, p_win: M.result === 'win' });
+    if (r.error) { $('resultMsg').className = 'pmsg bad'; $('resultMsg').textContent = cloudErr(r.error); return; }
+    await syncMatch();
   });
 
   // Выход с матча
   $('leaveBtn').addEventListener('click', () => $('leaveOverlay').classList.remove('hidden'));
   $('stayBtn').addEventListener('click', () => $('leaveOverlay').classList.add('hidden'));
-  $('leaveConfirmBtn').addEventListener('click', () => {
-    clearLobbyTimers();
+  $('leaveConfirmBtn').addEventListener('click', async () => {
+    if (M.matchId) await sb.rpc('match_leave', { p_match: M.matchId });
     applyLeavePenalty();
-    M.phase = '';
-    closeMatchPage();
-    const p = getProfile(currentId);
-    if (p && p.party) patchUser(currentId, { party: null });
-    setPlayState('idle');
+    endMatchLocal();
     setNotice('Вы вышли с матча. Блокировка 15 минут и -60 elo.', true);
-    renderParty();
     refreshBlock();
+    syncMe().then(() => { updateHeader(); renderProfile(); });
   });
 
   // Чат матча
@@ -2669,14 +2744,14 @@
     renderChat();
   }));
 
-  $('chatForm').addEventListener('submit', (e) => {
+  $('chatForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('chatInput').value.trim();
-    const p = currentId && getProfile(currentId);
-    if (!text || !p) return;
-    M.messages.push({ from: p.nick, team: M.chatTab === 'team', mine: true, text: text.slice(0, 200) });
+    if (!text || !M.matchId) return;
     $('chatInput').value = '';
-    renderChat();
+    const r = await sb.rpc('match_send', { p_match: M.matchId, p_body: text.slice(0, 200), p_team: M.chatTab === 'team' });
+    if (r.error) return showToast(cloudErr(r.error), true);
+    await refreshMatchMsgs();
   });
 
 
@@ -2841,6 +2916,7 @@
     body.appendChild(nick);
     body.appendChild(mkEl('div', 'lb-role' + (opts.owner ? ' owner' : ''), (opts.owner ? '★ ' : '') + opts.role));
     t.appendChild(body);
+    if (opts.id && !opts.me) { t.style.cursor = 'pointer'; t.addEventListener('click', () => openUserPage(opts.id, opts.nick, false)); }
     return t;
   }
   function renderRoom() {
@@ -2869,7 +2945,7 @@
       (l.members || []).forEach(uid => {
         const p = getProfile(uid);
         mem.appendChild(lbTile({
-          nick: p ? p.nick : 'Игрок', avatar: p ? p.avatar : null, prefix: p ? p.prefix : null,
+          id: uid, nick: p ? p.nick : 'Игрок', avatar: p ? p.avatar : null, prefix: p ? p.prefix : null,
           verified: p ? p.verified : false, verifySrc: verifySrc,
           me: uid === currentId, owner: uid === l.owner,
           role: uid === l.owner ? 'Создатель' : (uid === currentId ? 'Это вы' : 'В лобби')
@@ -3431,7 +3507,7 @@
   function openUserPage(id, nick, isBot) {
     viewing = { id: id, bot: !!isBot, nick: nick };
     const p = isBot ? null : getProfile(id);
-    if (!isBot && !p) return;
+    if (!isBot && !p) { fetchProfiles([id]).then(() => { if (getProfile(id)) openUserPage(id, nick, false); }); return; }
 
     if (isBot) {
       fillAvatar($('uAv'), null, nick.charAt(0).toUpperCase());
@@ -3660,49 +3736,67 @@
       chat.addEventListener('click', () => openDM(f.id));
       const lobby = document.createElement('button');
       lobby.type = 'button'; lobby.className = 'primary'; lobby.textContent = 'В лобби';
-      lobby.disabled = !!me.party || !!f.party;
+      lobby.disabled = !!me.party;
       lobby.addEventListener('click', () => inviteFriend(f.id));
-      acts.appendChild(chat); acts.appendChild(lobby);
+      const del = document.createElement('button');
+      del.type = 'button'; del.textContent = 'Удалить';
+      del.addEventListener('click', async () => {
+        if (!confirm('Удалить ' + f.nick + ' из друзей?')) return;
+        await removeFriend(f.id);
+        renderFriends();
+      });
+      acts.appendChild(chat); acts.appendChild(lobby); acts.appendChild(del);
       row.appendChild(av); row.appendChild(info); row.appendChild(acts);
       list.appendChild(row);
     });
   }
 
-  function inviteFriend(fid) {
+  async function refreshParty() {
+    if (!sb || !currentId) return;
+    const r = await sb.rpc('party_state');
+    if (r.error || !r.data) return;
+    const inv = r.data.invites || [];
+    const partner = r.data.partner || null;
+    await fetchProfiles(inv.concat(partner ? [partner] : []), true);
+    patchUser(currentId, { party: partner, invites: inv.map(id => ({ from: id, mode: playMode, at: Date.now() })) });
+    renderParty();
+  }
+
+  async function inviteFriend(fid) {
     const me = getProfile(currentId);
-    const f = getProfile(fid);
-    if (!f) return;
     if (me.party) return setAddMsg('Вы уже в лобби', true);
-    if (f.party) return setAddMsg('У игрока уже есть лобби', true);
-    if (f.invites.some(i => i.from === currentId)) return setAddMsg('Приглашение уже отправлено', true);
-    patchUser(fid, { invites: f.invites.concat([{ from: currentId, mode: playMode, at: Date.now() }]) });
+    const r = await sb.rpc('party_invite', { p_to: fid });
+    if (r.error) return setAddMsg(cloudErr(r.error), true);
     setAddMsg('Приглашение отправлено', false);
   }
 
-  function acceptInvite(fromId) {
-    const me = getProfile(currentId);
-    const from = getProfile(fromId);
-    patchUser(currentId, { invites: me.invites.filter(i => i.from !== fromId) });
-    if (!from) return renderFriends();
-    if (me.party || from.party) {
-      setAddMsg('Лобби уже занято', true);
-      return renderFriends();
-    }
-    patchUser(currentId, { party: fromId });
-    patchUser(fromId, { party: currentId });
-    renderParty();
+  async function acceptInvite(fromId) {
+    const r = await sb.rpc('party_accept', { p_from: fromId });
+    if (r.error) setAddMsg(cloudErr(r.error), true);
+    else { const f = getProfile(fromId); setAddMsg('Вы в лобби с ' + (f ? f.nick : 'другом'), false); }
+    await refreshParty();
     renderFriends();
-    setAddMsg('Вы в лобби с ' + from.nick, false);
   }
 
-  function declineInvite(fromId) {
-    const me = getProfile(currentId);
-    patchUser(currentId, { invites: me.invites.filter(i => i.from !== fromId) });
+  async function declineInvite(fromId) {
+    await sb.rpc('party_decline', { p_from: fromId });
+    await refreshParty();
     renderFriends();
   }
 
   // ----- Личный чат с другом -----
   function dmKey(a, b) { return [a, b].sort().join('|'); }
+
+  async function refreshDM() {
+    if (!sb || !M.dmWith) return;
+    const fid = M.dmWith;
+    const arr = CL.dm[fid] || [];
+    const last = arr.length ? arr[arr.length - 1].id : 0;
+    const r = await sb.rpc('dm_fetch', { p_with: fid, p_after: last });
+    if (r.error || !r.data || !r.data.length) return;
+    CL.dm[fid] = arr.concat(r.data);
+    if (M.dmWith === fid) renderDM();
+  }
 
   function openDM(fid) {
     const f = getProfile(fid);
@@ -3711,13 +3805,13 @@
     $('dmTitle').textContent = 'Чат с ' + f.nick;
     renderDM();
     $('dmOverlay').classList.remove('hidden');
+    refreshDM();
   }
 
   function renderDM() {
     const list = $('dmList');
     list.textContent = '';
-    const all = loadJSON(DM_KEY, {});
-    const msgs = all[dmKey(currentId, M.dmWith)] || [];
+    const msgs = CL.dm[M.dmWith] || [];
     if (!msgs.length) {
       const e = document.createElement('div');
       e.className = 'chat-empty';
@@ -3739,18 +3833,17 @@
     list.scrollTop = list.scrollHeight;
   }
 
-  $('dmForm').addEventListener('submit', (e) => {
+  $('dmForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('dmInput').value.trim();
     if (!text || !M.dmWith) return;
-    const all = loadJSON(DM_KEY, {});
-    const key = dmKey(currentId, M.dmWith);
-    all[key] = (all[key] || []).concat([{ from: currentId, text: text.slice(0, 200), at: Date.now() }]);
-    saveJSON(DM_KEY, all);
     $('dmInput').value = '';
-    renderDM();
+    const r = await sb.rpc('send_dm', { p_to: M.dmWith, p_body: text.slice(0, 200) });
+    if (r.error) return showToast(cloudErr(r.error), true);
+    await refreshDM();
   });
   $('dmClose').addEventListener('click', () => $('dmOverlay').classList.add('hidden'));
+  setInterval(() => { if (!$('dmOverlay').classList.contains('hidden')) refreshDM().catch(() => {}); }, 2500);
 
   // ===== СВОЙ ПРОФИЛЬ =====
   function renderProfile() {
@@ -3976,15 +4069,15 @@
     renderAdminCard();
   });
 
-  $('admEloBtn').addEventListener('click', () => {
+  $('admEloBtn').addEventListener('click', async () => {
     if (!adminTarget) return setAdminMsg('Сначала найдите игрока', true);
     const delta = parseInt($('admEloDelta').value, 10);
     if (isNaN(delta) || delta === 0) return setAdminMsg('Введите число, например 50 или -30', true);
-    const p = getProfile(adminTarget);
-    const newElo = Math.max(0, p.elo + delta);
-    patchUser(adminTarget, { elo: newElo });
+    const r = await sb.rpc('admin_set_elo', { p_target: adminTarget, p_delta: delta });
+    if (r.error) return setAdminMsg(cloudErr(r.error), true);
+    cacheRows([r.data]);
     $('admEloDelta').value = '';
-    setAdminMsg('Elo ' + (delta > 0 ? 'выдано: +' : 'снято: ') + delta + '. Теперь: ' + newElo + ' (хранится на этом устройстве)', false);
+    setAdminMsg('Elo ' + (delta > 0 ? 'выдано: +' : 'снято: ') + delta + '. Теперь: ' + r.data.elo, false);
     renderAdminCard();
     if (adminTarget === currentId) renderProfile();
   });
@@ -4021,11 +4114,13 @@
     closeMatchPage();
     setPlayState('idle');
     clearNotice();
+    if (sb) sb.rpc('queue_leave').then(() => {});
+    endMatchLocal();
     applySnow(false);
     closeLobbyRoom();
     adminOK = false;
-    if (sb) sb.auth.signOut();
-    CL.uid = null; CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
+    if (sb) setTimeout(() => sb.auth.signOut(), 300);
+    CL.uid = null; CL.dm = {}; CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
     setSession(null);
     currentId = null;
     form.reset();
