@@ -125,14 +125,14 @@
   const SUPABASE_KEY = 'sb_publishable_lMpCoyJv4cAiiub3QKtcLg_w9kG_PxT';
   const sb = (window.supabase && SUPABASE_URL.indexOf('ВАШ') === -1)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-  const CL = { dm: {}, uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
+  const CL = { seen: {}, seenRef: 0, sentInv: {}, invShown: new Set(), reqSeen: new Set(), dm: {}, uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
   const ERR_RU = {
     'not enough coins': 'Недостаточно монет', 'already owned': 'Уже куплено', 'not owned': 'Сначала купите это в магазине',
     'forbidden': 'Нет прав администратора', 'player not found': 'Игрок не найден', 'already friends': 'Вы уже друзья',
     'already in lobby': 'Вы уже состоите в лобби', 'lobby full': 'Лобби заполнено', 'wrong password': 'Неверный пароль',
     'lobby not found': 'Лобби не найдено', 'not owner': 'Только создатель может удалить лобби', 'not in lobby': 'Вы не в этом лобби',
     'no color credits': 'Нет смен цвета. Купите в магазине', 'icon too big': 'Картинка слишком большая', 'self': 'Нельзя добавить себя',
-    'no request': 'Заявка не найдена', 'already in party': 'Вы или игрок уже в лобби', 'not friends': 'Это не ваш друг', 'already searching': 'Поиск уже идёт', 'party busy': 'Напарник занят', 'not captain': 'Только капитан может это сделать', 'bad phase': 'Матч ещё не начался', 'not in match': 'Вы не в этом матче', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
+    'no request': 'Заявка не найдена', 'invites disabled': 'Игрок отключил приглашения в лобби', 'already in party': 'Вы или игрок уже в лобби', 'not friends': 'Это не ваш друг', 'already searching': 'Поиск уже идёт', 'party busy': 'Напарник занят', 'not captain': 'Только капитан может это сделать', 'bad phase': 'Матч ещё не начался', 'not in match': 'Вы не в этом матче', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
   };
   function cloudErr(e) {
     const m = (e && e.message) || '';
@@ -146,7 +146,7 @@
   }
   function rowToLocal(r) {
     return {
-      _cloud: true, elo: r.elo | 0, matchesPlayed: r.matches_played | 0, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
+      _cloud: true, acceptInvites: r.accept_party_invites !== false, elo: r.elo | 0, matchesPlayed: r.matches_played | 0, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
       verified: !!r.verified, snow: !!r.snow, nickChangedAt: r.nick_changed_at ? Date.parse(r.nick_changed_at) : 0,
       coins: r.coins | 0, frame: r.frame || null,
       owned: { frames: r.owned_frames || [], hideId: !!r.owned_hide_id, icon: !!r.owned_icon },
@@ -214,6 +214,22 @@
     CL.reqIn = r.data.filter(x => x.to_id === currentId).map(x => x.from_id);
     CL.reqOut = r.data.filter(x => x.from_id === currentId).map(x => x.to_id);
     await fetchProfiles(friends.concat(CL.reqIn, CL.reqOut), true);
+    const sr = await sb.from('profiles').select('id,last_seen,elo').in('id', friends.concat([currentId]));
+    if (!sr.error && sr.data) {
+      const seen = {}; let ref = 0; const uu = loadUsers();
+      sr.data.forEach(x => {
+        const t = Date.parse(x.last_seen) || 0;
+        seen[x.id] = t; if (t > ref) ref = t;
+        if (x.id !== currentId && uu[x.id]) uu[x.id].elo = x.elo;
+      });
+      CL.seen = seen; CL.seenRef = ref; saveJSON(USERS_KEY, uu);
+    }
+    CL.reqIn.forEach(id => {
+      if (CL.reqSeen.has(id)) return;
+      CL.reqSeen.add(id);
+      const f = getProfile(id);
+      showToast((f ? f.nick : 'Игрок') + ' хочет добавить вас в друзья', false);
+    });
     patchUser(currentId, { friends: friends });
     refreshFriendsCount();
   }
@@ -263,7 +279,7 @@
     CL.sig = sig;
     if (roomId) renderRoom(); else renderLobbyList();
   }
-  function afterLogin() { refreshSocial(); refreshParty(); refreshLobbies(); }
+  function afterLogin() { if (sb) sb.rpc('ping').then(() => {}); refreshSocial(); refreshParty(); refreshLobbies(); }
 
   function freshAccount() {
     return {
@@ -645,8 +661,101 @@
     if (name === 'play') { renderParty(); refreshBlock(); }
     if (name === 'play') refreshFriendsCount();
     if (name === 'shop') renderShop();
+    if (name === 'leaders') loadLeaders();
     if (name === 'profile') { renderProfile(); refreshFriendsCount(); }
   }
+
+
+  // ===== ЛИДЕРЫ =====
+  const LD = { busy: false, avatars: {} };
+  function ldAvatar(id, nick, avatarKey) {
+    const av = mkEl('div', 'ld-av');
+    av.dataset.pid = id;
+    fillAvatar(av, LD.avatars[id] || null, (nick || '?').charAt(0).toUpperCase());
+    return av;
+  }
+  function ldFmt(n) { return Number(n || 0).toLocaleString('ru-RU'); }
+  function ldOpen(id, nick) { if (id !== currentId) openUserPage(id, nick, false); }
+
+  function ldPodium(row, place) {
+    const d = mkEl('div', 'ld-p p' + place);
+    const w = mkEl('div', 'ld-avw');
+    if (place === 1) w.appendChild(svgIcon('i-crown', 'ld-crown'));
+    w.appendChild(ldAvatar(row.id, row.nick));
+    w.appendChild(mkEl('div', 'ld-medal', String(place)));
+    d.appendChild(w);
+    const n = mkEl('div', 'ld-pn', row.nick);
+    if (row.nick_color) n.style.color = row.nick_color;
+    d.appendChild(n);
+    const e = mkEl('div', 'ld-pe', ldFmt(row.elo));
+    e.appendChild(mkEl('small', '', 'elo'));
+    d.appendChild(e);
+    d.addEventListener('click', () => ldOpen(row.id, row.nick));
+    return d;
+  }
+
+  function ldRow(row, place, cls) {
+    const r = mkEl('div', 'ld-row' + (cls ? ' ' + cls : '') + (row.id === currentId ? ' me' : ''));
+    r.appendChild(ldAvatar(row.id, row.nick));
+    const n = mkEl('div', 'ld-nick', row.nick + (row.id === currentId ? ' (вы)' : ''));
+    if (row.nick_color) n.style.color = row.nick_color;
+    r.appendChild(n);
+    const e = mkEl('div', 'ld-elo', ldFmt(row.elo));
+    e.appendChild(mkEl('small', '', 'elo'));
+    r.appendChild(e);
+    r.appendChild(mkEl('div', 'ld-rank', place));
+    r.addEventListener('click', () => ldOpen(row.id, row.nick));
+    return r;
+  }
+
+  async function loadLeaders() {
+    const box = $('ldBody');
+    if (!box || !sb || !currentId || LD.busy) return;
+    LD.busy = true;
+    try {
+      const r = await sb.from('profiles').select('id,nick,elo,nick_color')
+        .order('elo', { ascending: false }).order('created_at', { ascending: true }).limit(200);
+      if (r.error) { box.textContent = ''; box.appendChild(makeEmpty('Не удалось загрузить рейтинг')); return; }
+      const rows = r.data;
+      const me = getProfile(currentId);
+      const idx = rows.findIndex(x => x.id === currentId);
+      let myPlace;
+      if (idx !== -1) myPlace = idx + 1;
+      else {
+        const c = await sb.from('profiles').select('id', { count: 'exact', head: true }).gt('elo', me.elo);
+        myPlace = (c.count || 0) + 1;
+      }
+      box.textContent = '';
+      if (!rows.length) { box.appendChild(makeEmpty('Пока нет игроков')); return; }
+      const pod = mkEl('div', 'ld-pod');
+      rows.slice(0, 3).forEach((row, i) => pod.appendChild(ldPodium(row, i + 1)));
+      box.appendChild(pod);
+      rows.slice(3).forEach((row, i) => box.appendChild(ldRow(row, i + 4)));
+      const meRow = idx !== -1 ? rows[idx] : { id: currentId, nick: me.nick, elo: me.elo, nick_color: me.nickColor };
+      box.appendChild(ldRow(meRow, myPlace, 'ld-me'));
+      loadLeaderAvatars(rows.map(x => x.id).concat(idx === -1 ? [currentId] : []));
+    } catch (e) {
+    } finally {
+      LD.busy = false;
+    }
+  }
+
+  async function loadLeaderAvatars(ids) {
+    const todo = ids.filter(id => !(id in LD.avatars));
+    for (let i = 0; i < todo.length; i += 25) {
+      const chunk = todo.slice(i, i + 25);
+      const r = await sb.from('profiles').select('id,avatar').in('id', chunk);
+      if (r.error) return;
+      r.data.forEach(x => {
+        LD.avatars[x.id] = x.avatar || '';
+        if (!x.avatar) return;
+        document.querySelectorAll('#ldBody .ld-av[data-pid="' + x.id.replace(/"/g, '') + '"]').forEach(el => {
+          fillAvatar(el, x.avatar, '');
+        });
+      });
+    }
+  }
+  setInterval(() => { if ($('scr-leaders').classList.contains('active')) loadLeaders(); }, 20000);
 
   // ===== БЛОКИРОВКИ И НАКАЗАНИЯ =====
   function blockedRemaining() {
@@ -699,18 +808,6 @@
   function clearNotice() { $('playNotice').classList.add('hidden'); }
 
   // ===== ЛОББИ (ДРУЗЬЯ) =====
-  function renderParty() {
-    const p = getProfile(currentId);
-    const partner = p && p.party ? getProfile(p.party) : null;
-    if (p && p.party && !partner) patchUser(currentId, { party: null });
-    if (partner) {
-      $('partyBox').classList.remove('hidden');
-      $('partyNick').textContent = partner.nick;
-    } else {
-      $('partyBox').classList.add('hidden');
-    }
-  }
-
   $('partyLeave').addEventListener('click', async () => {
     await sb.rpc('party_leave');
     if (M.state === 'searching') { clearMatchTimers(); setPlayState('idle'); }
@@ -2217,112 +2314,283 @@
     renderFriends();
   });
 
+  // ===== ДРУЗЬЯ =====
+  const FX = { tab: 'friends', q: '', sig: '' };
+  function isOnline(id) { const s = CL.seen[id]; return !!s && (CL.seenRef - s) < 90000; }
+  function seenText(id) {
+    const s = CL.seen[id];
+    if (!s) return 'Не в сети';
+    const m = Math.floor((CL.seenRef - s) / 60000);
+    if (m < 1) return 'Был(а) только что';
+    if (m < 60) return 'Был(а) ' + m + ' мин назад';
+    const h = Math.floor(m / 60);
+    if (h < 24) return 'Был(а) ' + h + ' ч назад';
+    return 'Был(а) ' + Math.floor(h / 24) + ' дн. назад';
+  }
+  function fxAv(p, online) {
+    const w = mkEl('div', 'fx-avw');
+    const av = mkEl('div', 'fx-av');
+    fillAvatar(av, p ? p.avatar : null, p ? p.nick.charAt(0).toUpperCase() : '?');
+    w.appendChild(av);
+    if (online !== undefined) w.appendChild(mkEl('i', 'fx-dot' + (online ? ' on' : '')));
+    return w;
+  }
+  function fxName(p) {
+    const n = mkEl('div', 'fx-name');
+    if (p.prefix) n.appendChild(mkEl('span', 'prefix', p.prefix));
+    const nm = mkEl('span', 'nm', p.nick);
+    if (p.nickColor) nm.style.color = p.nickColor;
+    n.appendChild(nm);
+    if (p.verified && $('pVerify')) {
+      const v = document.createElement('img'); v.className = 'vbadge'; v.src = $('pVerify').getAttribute('src'); v.alt = ''; n.appendChild(v);
+    }
+    return n;
+  }
+  function fxBtn(text, cls, fn, disabled) {
+    const b = mkEl('button', 'fx-btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    if (disabled) b.disabled = true;
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    return b;
+  }
+  function fxInfo(p, subText, subOn) {
+    const info = mkEl('div', 'fx-info');
+    info.appendChild(fxName(p));
+    const L = levelInfo(p.elo).lvl;
+    const meta = mkEl('div', 'fx-meta');
+    const lv = mkEl('span', 'fx-lvl', 'Ур. ' + L);
+    lv.style.color = levelColor(L); lv.style.borderColor = levelColor(L);
+    meta.appendChild(lv);
+    meta.appendChild(mkEl('span', '', p.elo + ' elo'));
+    info.appendChild(meta);
+    if (subText) info.appendChild(mkEl('div', 'fx-st' + (subOn ? ' on' : ''), subText));
+    info.addEventListener('click', () => openUserPage(p.id, p.nick, false));
+    return info;
+  }
+  function fxFriendCard(f, me) {
+    const on = isOnline(f.id);
+    const card = mkEl('div', 'fx-card' + (on ? ' on' : ''));
+    const top = mkEl('div', 'fx-top');
+    const av = fxAv(f, on);
+    av.addEventListener('click', () => openUserPage(f.id, f.nick, false));
+    top.appendChild(av);
+    top.appendChild(fxInfo(f, on ? 'В сети' : seenText(f.id), on));
+    card.appendChild(top);
+    const acts = mkEl('div', 'fx-acts');
+    acts.appendChild(fxBtn('Написать', '', () => openDM(f.id)));
+    const inParty = me.party === f.id;
+    const sent = CL.sentInv[f.id] && Date.now() - CL.sentInv[f.id] < 30000;
+    acts.appendChild(fxBtn(inParty ? 'В лобби' : (sent ? 'Отправлено' : 'В лобби +'), 'pri', () => inviteFriend(f.id), inParty || sent || !!me.party));
+    acts.appendChild(fxBtn('✕', 'del', async () => {
+      if (!confirm('Удалить ' + f.nick + ' из друзей?')) return;
+      await removeFriend(f.id);
+      renderFriends();
+    }));
+    card.appendChild(acts);
+    return card;
+  }
+  function fxPersonCard(id, subText, buttons) {
+    const p = getProfile(id);
+    const card = mkEl('div', 'fx-card');
+    const top = mkEl('div', 'fx-top');
+    top.appendChild(fxAv(p));
+    if (p) top.appendChild(fxInfo(p, subText, false));
+    else top.appendChild(mkEl('div', 'fx-info', 'Игрок'));
+    card.appendChild(top);
+    if (buttons.length) {
+      const acts = mkEl('div', 'fx-acts');
+      buttons.forEach(b => acts.appendChild(b));
+      card.appendChild(acts);
+    }
+    return card;
+  }
+
   function renderFriends() {
     if (!currentId) return;
     const me = getProfile(currentId);
-
-    const inv = $('invList');
-    inv.textContent = '';
-    if (!me.invites.length && !CL.reqIn.length) {
-      inv.appendChild(makeEmpty('Приглашений нет'));
-    } else {
-      CL.reqIn.forEach(fromId => {
-        const from = getProfile(fromId);
-        const row = document.createElement('div');
-        row.className = 'fr-row';
-        const av = document.createElement('div');
-        av.className = 'fr-av';
-        fillAvatar(av, from ? from.avatar : null, from ? from.nick.charAt(0).toUpperCase() : '?');
-        const info = document.createElement('div');
-        info.className = 'fr-info';
-        const b = document.createElement('b');
-        b.textContent = from ? from.nick : 'Игрок';
-        const s = document.createElement('small');
-        s.textContent = 'Хочет добавить вас в друзья';
-        info.appendChild(b); info.appendChild(s);
-        const acts = document.createElement('div');
-        acts.className = 'fr-acts';
-        const ok = document.createElement('button');
-        ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'Принять';
-        ok.addEventListener('click', () => acceptReq(fromId));
-        const no = document.createElement('button');
-        no.type = 'button'; no.textContent = 'Отказать';
-        no.addEventListener('click', () => declineReq(fromId));
-        acts.appendChild(ok); acts.appendChild(no);
-        row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-        inv.appendChild(row);
-      });
-      me.invites.forEach(i => {
-        const from = getProfile(i.from);
-        const row = document.createElement('div');
-        row.className = 'fr-row';
-        const av = document.createElement('div');
-        av.className = 'fr-av';
-        fillAvatar(av, from ? from.avatar : null, from ? from.nick.charAt(0).toUpperCase() : '?');
-        const info = document.createElement('div');
-        info.className = 'fr-info';
-        const b = document.createElement('b');
-        b.textContent = from ? from.nick : 'Игрок';
-        const s = document.createElement('small');
-        s.textContent = 'Приглашает в лобби';
-        info.appendChild(b); info.appendChild(s);
-        const acts = document.createElement('div');
-        acts.className = 'fr-acts';
-        const ok = document.createElement('button');
-        ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'Принять';
-        ok.addEventListener('click', () => acceptInvite(i.from));
-        const no = document.createElement('button');
-        no.type = 'button'; no.textContent = 'Отказать';
-        no.addEventListener('click', () => declineInvite(i.from));
-        acts.appendChild(ok); acts.appendChild(no);
-        row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-        inv.appendChild(row);
-      });
-    }
-
-    const list = $('friendList');
-    list.textContent = '';
     $('pFriends').textContent = String(me.friends.length);
-    if (!me.friends.length) {
-      list.appendChild(makeEmpty('Пока нет друзей. Добавьте игрока по ID или нику'));
+    const reqCount = CL.reqIn.length + me.invites.length;
+    const online = me.friends.filter(isOnline);
+    const sig = JSON.stringify([FX.tab, FX.q, me.friends, online, CL.reqIn, CL.reqOut, me.invites.map(i => i.from), me.party,
+      Object.keys(CL.sentInv).map(k => CL.sentInv[k] && Date.now() - CL.sentInv[k] < 30000 ? k : ''),
+      me.friends.map(id => { const f = getProfile(id); return f ? [f.nick, f.elo, !!f.avatar] : 0; })]);
+    if (sig === FX.sig) return;
+    FX.sig = sig;
+
+    const tabs = $('fxTabs');
+    tabs.textContent = '';
+    [['friends', 'Друзья', me.friends.length], ['requests', 'Заявки', reqCount]].forEach(t => {
+      const b = mkEl('button', 'fx-tab' + (FX.tab === t[0] ? ' on' : ''));
+      b.type = 'button';
+      b.appendChild(mkEl('span', '', t[1]));
+      b.appendChild(mkEl('i', 'fx-cnt' + (t[0] === 'requests' && t[2] ? ' hot' : ''), String(t[2])));
+      b.addEventListener('click', () => { FX.tab = t[0]; renderFriends(); });
+      tabs.appendChild(b);
+    });
+    $('fxSearchWrap').classList.toggle('hidden', FX.tab !== 'friends' || !me.friends.length);
+
+    const body = $('fxBody');
+    body.textContent = '';
+    if (FX.tab === 'friends') {
+      if (!me.friends.length) {
+        const e = mkEl('div', 'fx-empty');
+        e.appendChild(mkEl('b', '', 'Пока нет друзей'));
+        e.appendChild(mkEl('div', '', 'Найдите игрока по ID или нику и отправьте заявку'));
+        const b = mkEl('button', 'btn-small', 'Добавить друга');
+        b.type = 'button';
+        b.addEventListener('click', () => $('addInput').focus());
+        e.appendChild(b);
+        body.appendChild(e);
+        return;
+      }
+      const q = FX.q.trim().toLowerCase();
+      const list = me.friends.map(id => getProfile(id)).filter(Boolean)
+        .filter(f => !q || f.nick.toLowerCase().indexOf(q) !== -1 || f.id.toLowerCase().indexOf(q) !== -1)
+        .sort((x, y) => (isOnline(y.id) - isOnline(x.id)) || x.nick.localeCompare(y.nick));
+      const sum = mkEl('div', 'fx-sum');
+      sum.append('В сети: ');
+      sum.appendChild(mkEl('b', '', String(online.length)));
+      sum.append(' из ' + me.friends.length);
+      body.appendChild(sum);
+      if (!list.length) body.appendChild(makeEmpty('Никого не найдено'));
+      list.forEach(f => body.appendChild(fxFriendCard(f, me)));
       return;
     }
-    me.friends.forEach(fid => {
-      const f = getProfile(fid);
-      if (!f) return;
-      const row = document.createElement('div');
-      row.className = 'fr-row';
-      const av = document.createElement('div');
-      av.className = 'fr-av';
-      fillAvatar(av, f.avatar, f.nick.charAt(0).toUpperCase());
-      const info = document.createElement('div');
-      info.className = 'fr-info';
-      const b = document.createElement('b');
-      b.textContent = f.nick;
-      const s = document.createElement('small');
-      s.textContent = 'ID: ' + f.id + ' · ' + f.elo + ' elo';
-      info.appendChild(b); info.appendChild(s);
-      info.addEventListener('click', () => openUserPage(f.id, f.nick, false));
-      const acts = document.createElement('div');
-      acts.className = 'fr-acts';
-      const chat = document.createElement('button');
-      chat.type = 'button'; chat.textContent = 'Чат';
-      chat.addEventListener('click', () => openDM(f.id));
-      const lobby = document.createElement('button');
-      lobby.type = 'button'; lobby.className = 'primary'; lobby.textContent = 'В лобби';
-      lobby.disabled = !!me.party;
-      lobby.addEventListener('click', () => inviteFriend(f.id));
-      const del = document.createElement('button');
-      del.type = 'button'; del.textContent = 'Удалить';
-      del.addEventListener('click', async () => {
-        if (!confirm('Удалить ' + f.nick + ' из друзей?')) return;
-        await removeFriend(f.id);
-        renderFriends();
-      });
-      acts.appendChild(chat); acts.appendChild(lobby); acts.appendChild(del);
-      row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-      list.appendChild(row);
+
+    if (!CL.reqIn.length && !me.invites.length && !CL.reqOut.length) {
+      const e = mkEl('div', 'fx-empty');
+      e.appendChild(mkEl('b', '', 'Пока тихо'));
+      e.appendChild(mkEl('div', '', 'Здесь появятся заявки в друзья и приглашения в лобби'));
+      body.appendChild(e);
+      return;
+    }
+    if (me.invites.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Приглашения в лобби'));
+      me.invites.forEach(i => body.appendChild(fxPersonCard(i.from, 'Приглашает вас в лобби', [
+        fxBtn('Принять', 'ok', () => acceptInvite(i.from)),
+        fxBtn('Отклонить', '', () => declineInvite(i.from))
+      ])));
+    }
+    if (CL.reqIn.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Заявки в друзья'));
+      CL.reqIn.forEach(id => body.appendChild(fxPersonCard(id, 'Хочет добавить вас в друзья', [
+        fxBtn('Принять', 'ok', () => acceptReq(id)),
+        fxBtn('Отклонить', '', () => declineReq(id))
+      ])));
+    }
+    if (CL.reqOut.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Отправленные заявки'));
+      CL.reqOut.forEach(id => body.appendChild(fxPersonCard(id, 'Ожидает ответа', [])));
+    }
+  }
+  $('fxSearch').addEventListener('input', function () { FX.q = this.value; renderFriends(); });
+  $('playFriendsEntry').addEventListener('click', () => { FX.sig = ''; });
+
+  // ----- Выбор друга для приглашения в лобби -----
+  function openInvitePicker() {
+    const me = getProfile(currentId);
+    let ov = $('fxPick');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'fxPick';
+      ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.add('hidden'); });
+      document.body.appendChild(ov);
+    }
+    ov.classList.remove('hidden');
+    ov.textContent = '';
+    const sheet = mkEl('div', 'sheet');
+    sheet.appendChild(mkEl('h3', '', 'Пригласить в лобби'));
+    const list = me.friends.map(id => getProfile(id)).filter(Boolean)
+      .sort((x, y) => (isOnline(y.id) - isOnline(x.id)) || x.nick.localeCompare(y.nick));
+    if (!list.length) {
+      const e = mkEl('div', 'fx-empty');
+      e.appendChild(mkEl('b', '', 'Нет друзей'));
+      e.appendChild(mkEl('div', '', 'Сначала добавьте друзей'));
+      sheet.appendChild(e);
+    }
+    list.forEach(f => {
+      const on = isOnline(f.id);
+      const card = mkEl('div', 'fx-card' + (on ? ' on' : ''));
+      const top = mkEl('div', 'fx-top');
+      top.appendChild(fxAv(f, on));
+      top.appendChild(fxInfo(f, on ? 'В сети' : seenText(f.id), on));
+      const sent = CL.sentInv[f.id] && Date.now() - CL.sentInv[f.id] < 30000;
+      const b = fxBtn(sent ? 'Отправлено' : 'Позвать', 'pri', async () => {
+        await inviteFriend(f.id);
+        ov.classList.add('hidden');
+      }, sent);
+      b.style.flex = '0 0 auto'; b.style.padding = '10px 14px';
+      top.appendChild(b);
+      card.appendChild(top);
+      sheet.appendChild(card);
     });
+    const close = fxBtn('Закрыть', '', () => ov.classList.add('hidden'));
+    close.style.width = '100%'; close.style.marginTop = '4px';
+    sheet.appendChild(close);
+    ov.appendChild(sheet);
+  }
+
+  // ----- Карточка лобби на экране «Играть» -----
+  function renderParty() {
+    const p = currentId && getProfile(currentId);
+    if (!p) return;
+    const partner = p.party ? getProfile(p.party) : null;
+    const meSlot = $('pcMe');
+    meSlot.textContent = '';
+    meSlot.appendChild(fxAv(p, true));
+    meSlot.appendChild(mkEl('b', '', p.nick));
+    meSlot.appendChild(mkEl('small', '', 'Вы'));
+    const ps = $('pcP');
+    ps.textContent = '';
+    ps.classList.toggle('empty', !partner);
+    if (partner) {
+      ps.appendChild(fxAv(partner, isOnline(partner.id)));
+      ps.appendChild(mkEl('b', '', partner.nick));
+      ps.appendChild(mkEl('small', '', partner.elo + ' elo'));
+    } else {
+      ps.appendChild(mkEl('div', 'plus', '+'));
+      ps.appendChild(mkEl('b', '', 'Пригласить'));
+      ps.appendChild(mkEl('small', '', 'друга в лобби'));
+    }
+    $('pcCount').textContent = (partner ? 2 : 1) + '/2';
+    $('partyCard').classList.toggle('full', !!partner);
+    $('pcHint').textContent = partner ? 'Вы ищете матч вместе и попадёте в одну команду' : 'Позовите друга, чтобы играть в паре';
+    $('partyLeave').classList.toggle('hidden', !partner);
+  }
+  $('pcP').addEventListener('click', () => {
+    const p = getProfile(currentId);
+    if (p && p.party) { const f = getProfile(p.party); if (f) openUserPage(f.id, f.nick, false); }
+    else openInvitePicker();
+  });
+
+  // ----- Уведомления о приглашениях -----
+  function fxPopupClose(id) {
+    const el = document.querySelector('#fxPop [data-from="' + String(id).replace(/"/g, '') + '"]');
+    if (!el) return;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 260);
+  }
+  function fxPopup(fromId) {
+    const f = getProfile(fromId);
+    let box = $('fxPop');
+    if (!box) { box = document.createElement('div'); box.id = 'fxPop'; document.body.appendChild(box); }
+    const pop = mkEl('div', 'fx-pop');
+    pop.dataset.from = fromId;
+    const row = mkEl('div', 'row');
+    row.appendChild(fxAv(f));
+    const t = mkEl('div', '');
+    t.appendChild(mkEl('div', 'tt', 'ПРИГЛАШЕНИЕ В ЛОББИ'));
+    t.appendChild(mkEl('div', 'tx', (f ? f.nick : 'Игрок') + ' зовёт вас играть'));
+    row.appendChild(t);
+    pop.appendChild(row);
+    const acts = mkEl('div', 'fx-acts');
+    acts.style.marginTop = '0';
+    acts.appendChild(fxBtn('Принять', 'ok', async () => { fxPopupClose(fromId); await acceptInvite(fromId); }));
+    acts.appendChild(fxBtn('Отклонить', '', async () => { fxPopupClose(fromId); await declineInvite(fromId); }));
+    pop.appendChild(acts);
+    box.appendChild(pop);
+    setTimeout(() => fxPopupClose(fromId), 25000);
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {}
   }
 
   async function refreshParty() {
@@ -2333,6 +2601,15 @@
     const partner = r.data.partner || null;
     await fetchProfiles(inv.concat(partner ? [partner] : []), true);
     patchUser(currentId, { party: partner, invites: inv.map(id => ({ from: id, mode: playMode, at: Date.now() })) });
+    const allow = getProfile(currentId).acceptInvites !== false;
+    inv.forEach(id => {
+      if (!allow || CL.invShown.has(id)) return;
+      CL.invShown.add(id);
+      fxPopup(id);
+    });
+    Array.from(CL.invShown).forEach(id => {
+      if (inv.indexOf(id) === -1) { CL.invShown.delete(id); fxPopupClose(id); }
+    });
     renderParty();
   }
 
@@ -2340,14 +2617,18 @@
     const me = getProfile(currentId);
     if (me.party) return setAddMsg('Вы уже в лобби', true);
     const r = await sb.rpc('party_invite', { p_to: fid });
-    if (r.error) return setAddMsg(cloudErr(r.error), true);
-    setAddMsg('Приглашение отправлено', false);
+    if (r.error) return showToast(cloudErr(r.error), true);
+    CL.sentInv[fid] = Date.now();
+    setTimeout(() => { FX.sig = ''; if (!$('friendsPage').classList.contains('hidden')) renderFriends(); }, 30500);
+    FX.sig = '';
+    showToast('Приглашение отправлено', false);
+    if (!$('friendsPage').classList.contains('hidden')) renderFriends();
   }
 
   async function acceptInvite(fromId) {
     const r = await sb.rpc('party_accept', { p_from: fromId });
-    if (r.error) setAddMsg(cloudErr(r.error), true);
-    else { const f = getProfile(fromId); setAddMsg('Вы в лобби с ' + (f ? f.nick : 'другом'), false); }
+    if (r.error) showToast(cloudErr(r.error), true);
+    else { const f = getProfile(fromId); showToast('Вы в лобби с ' + (f ? f.nick : 'другом'), false); }
     await refreshParty();
     renderFriends();
   }
@@ -2502,6 +2783,7 @@
     if (!p) return;
     $('setNick').value = p.nick;
     $('setSnow').checked = !!p.snow;
+    $('setInvites').checked = p.acceptInvites !== false;
     renderSettingsShop();
     $('setMsg').textContent = '';
     fillNickState(p);
@@ -2540,6 +2822,12 @@
   $('setSnow').addEventListener('change', function () {
     patchUserCloud(currentId, { snow: this.checked }, { snow: this.checked });
     applySnow(this.checked);
+  });
+
+  $('setInvites').addEventListener('change', function () {
+    patchUserCloud(currentId, { acceptInvites: this.checked }, { accept_party_invites: this.checked });
+    if (!this.checked) { CL.invShown.forEach(id => fxPopupClose(id)); }
+    showToast(this.checked ? 'Приглашения в лобби включены' : 'Приглашения в лобби выключены', false);
   });
 
   $('setBannerBtn').addEventListener('click', () => $('setBannerFile').click());
@@ -2694,7 +2982,7 @@
     closeLobbyRoom();
     adminOK = false;
     if (sb) setTimeout(() => sb.auth.signOut(), 300);
-    CL.uid = null; CL.dm = {}; CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
+    CL.uid = null; CL.dm = {}; CL.seen = {}; CL.sentInv = {}; CL.reqSeen = new Set(); CL.invShown = new Set(); FX.sig = ''; document.querySelectorAll('#fxPop .fx-pop').forEach(e => e.remove()); CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
     setSession(null);
     currentId = null;
     form.reset();
@@ -2709,6 +2997,7 @@
   // ----- Старт -----
   setAuthMode('login');
   setInterval(() => { pollCloud().catch(() => {}); }, 4000);
+  setInterval(() => { if (sb && currentId) sb.rpc('ping').then(() => {}); }, 30000);
   (async () => {
     if (!sb) { errBox.textContent = 'Supabase не настроен: впишите SUPABASE_URL и SUPABASE_KEY в index.html'; return; }
     try {

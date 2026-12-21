@@ -790,6 +790,84 @@
   box-shadow: 0 -6px 18px rgba(0,0,0,.45); }
 .ld-me .ld-rank { color: var(--orange); font-size: 17px; }
 </style>
+
+<style>
+.fx-search { margin: 12px 0 0; }
+.fx-search input { width: 100%; padding: 12px 14px; font-size: 15px; border-radius: 14px; }
+.fx-tabs { display: flex; gap: 8px; margin: 14px 0 4px; }
+.fx-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 8px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-weight: 800; font-size: 14px; cursor: pointer; }
+.fx-tab.on { color: var(--text); border-color: var(--orange); background: rgba(127,216,255,.08); }
+.fx-cnt { font-style: normal; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center;
+  font-size: 12px; background: var(--surface-2); color: var(--muted); }
+.fx-tab.on .fx-cnt { background: var(--orange); color: #04121a; }
+.fx-cnt.hot { background: var(--danger); color: #fff; }
+.fx-sum { color: var(--muted); font-size: 13px; margin: 14px 2px 10px; font-weight: 700; }
+.fx-sum b { color: var(--green); }
+.fx-sec { font-size: 13px; font-weight: 800; letter-spacing: .6px; color: var(--muted); text-transform: uppercase; margin: 18px 2px 10px; }
+.fx-card { background: linear-gradient(180deg, var(--surface), #101010); border: 1px solid var(--line); border-radius: 20px;
+  padding: 14px; margin-bottom: 12px; }
+.fx-card.on { border-color: rgba(61,220,132,.35); }
+.fx-top { display: flex; align-items: center; gap: 14px; }
+.fx-avw { position: relative; flex-shrink: 0; cursor: pointer; }
+.fx-av { width: 58px; height: 58px; border-radius: 18px; background: #262626; color: var(--orange); display: grid; place-items: center;
+  font-weight: 900; font-size: 22px; overflow: hidden; border: 2px solid var(--line); }
+.fx-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fx-dot { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #555;
+  border: 3px solid var(--surface); }
+.fx-dot.on { background: var(--green); box-shadow: 0 0 10px rgba(61,220,132,.7); }
+.fx-info { flex: 1; min-width: 0; cursor: pointer; }
+.fx-name { display: flex; align-items: center; font-weight: 800; font-size: 16px; min-width: 0; }
+.fx-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 12px; color: var(--muted); font-weight: 700; }
+.fx-lvl { border: 1px solid var(--orange); color: var(--orange); border-radius: 99px; padding: 2px 8px; font-size: 11px; font-weight: 800; }
+.fx-st { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.fx-st.on { color: var(--green); font-weight: 700; }
+.fx-acts { display: flex; gap: 8px; margin-top: 12px; }
+.fx-btn { flex: 1; padding: 10px 6px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+.fx-btn.pri { background: rgba(127,216,255,.12); border-color: var(--orange); color: var(--orange-2); }
+.fx-btn.ok { background: var(--orange); border-color: var(--orange); color: #04121a; }
+.fx-btn.del { flex: 0 0 44px; color: var(--danger); }
+.fx-btn:disabled { opacity: .45; cursor: not-allowed; }
+.fx-empty { text-align: center; padding: 34px 16px; color: var(--muted); border: 1px dashed var(--line); border-radius: 20px; margin-top: 14px; }
+.fx-empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 6px; }
+.fx-empty button { margin-top: 14px; }
+
+.pcard { margin-bottom: 14px; padding: 14px; border-radius: 20px; border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--surface), #101010); }
+.pcard.full { border-color: rgba(127,216,255,.55); box-shadow: 0 0 24px rgba(127,216,255,.08); }
+.pc-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; letter-spacing: 1px; font-weight: 900; color: var(--muted); }
+.pc-head span { color: var(--orange); font-size: 13px; }
+.pc-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.pc-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; border-radius: 16px;
+  background: var(--surface-2); border: 1px solid var(--line); min-width: 0; text-align: center; }
+.pc-slot.empty { border-style: dashed; cursor: pointer; color: var(--muted); }
+.pc-slot .fx-av { width: 52px; height: 52px; font-size: 20px; }
+.pc-slot .plus { width: 52px; height: 52px; border-radius: 18px; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 26px; color: var(--orange); }
+.pc-slot b { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-slot small { color: var(--muted); font-size: 11px; }
+.pc-hint { margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center; }
+.pcard .mini { width: 100%; margin-top: 10px; padding: 9px; color: var(--danger); }
+
+#fxPop { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(456px, calc(100% - 20px));
+  z-index: 600; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.fx-pop { pointer-events: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px;
+  background: rgba(20,20,20,.97); border: 1px solid var(--orange); box-shadow: 0 12px 40px rgba(0,0,0,.6), 0 0 24px rgba(127,216,255,.18);
+  animation: fxIn .35s cubic-bezier(.2,.9,.3,1.2) both; }
+.fx-pop.out { animation: fxOut .25s ease both; }
+@keyframes fxIn { from { transform: translateY(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fxOut { to { transform: translateY(-30px); opacity: 0; } }
+.fx-pop .row { display: flex; align-items: center; gap: 12px; }
+.fx-pop .row .fx-av { width: 46px; height: 46px; font-size: 18px; }
+.fx-pop .tt { font-size: 12px; font-weight: 900; letter-spacing: .8px; color: var(--orange); }
+.fx-pop .tx { font-size: 15px; font-weight: 700; }
+
+#fxPick { position: fixed; inset: 0; z-index: 450; background: rgba(0,0,0,.65); display: flex; align-items: flex-end; justify-content: center; }
+#fxPick .sheet { width: min(480px, 100%); max-height: 78vh; overflow-y: auto; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 24px 24px 0 0; padding: 16px; }
+#fxPick .sheet h3 { font-size: 18px; margin-bottom: 12px; }
+</style>
 </head>
 <body>
 <div class="toast" id="toast" role="status"></div>
@@ -882,9 +960,11 @@
     <!-- Играть -->
     <div class="screen active" id="scr-play">
       <h2>Играть</h2>
-      <div class="party hidden" id="partyBox">
-        <span>В лобби с <b id="partyNick">—</b></span>
-        <button class="mini" id="partyLeave" type="button">Выйти из лобби</button>
+      <div class="pcard" id="partyCard">
+        <div class="pc-head"><b>ЛОББИ</b><span id="pcCount">1/2</span></div>
+        <div class="pc-slots"><div class="pc-slot" id="pcMe"></div><div class="pc-slot empty" id="pcP"></div></div>
+        <div class="pc-hint" id="pcHint"></div>
+        <button class="mini hidden" id="partyLeave" type="button">Выйти из лобби</button>
       </div>
       <div class="modes">
         <button class="mode-btn active" data-mode="2" type="button">
@@ -1279,6 +1359,11 @@
         <span>Падающий снег</span>
         <label class="switch"><input type="checkbox" id="setSnow"><i></i></label>
       </div>
+      <div class="set-group">Лобби</div>
+      <div class="set-row">
+        <span>Приглашения в лобби</span>
+        <label class="switch"><input type="checkbox" id="setInvites" checked><i></i></label>
+      </div>
 
 
       <div class="pmsg" id="setMsg"></div>
@@ -1301,10 +1386,9 @@
         <button class="btn-small" id="addBtn" type="button">Добавить</button>
       </div>
       <div class="pmsg" id="addMsg"></div>
-      <div class="sec"><svg class="ic" viewBox="0 0 24 24"><use href="#i-friends"/></svg>Приглашения в лобби</div>
-      <div id="invList"></div>
-      <div class="sec"><svg class="ic" viewBox="0 0 24 24"><use href="#i-user"/></svg>Ваши друзья</div>
-      <div id="friendList"></div>
+      <div class="fx-tabs" id="fxTabs"></div>
+      <div class="fx-search" id="fxSearchWrap"><input id="fxSearch" type="search" placeholder="Поиск среди друзей" maxlength="30" autocomplete="off"></div>
+      <div id="fxBody"></div>
     </div>
   </section>
 
@@ -1584,14 +1668,14 @@
   const SUPABASE_KEY = 'sb_publishable_lMpCoyJv4cAiiub3QKtcLg_w9kG_PxT';
   const sb = (window.supabase && SUPABASE_URL.indexOf('ВАШ') === -1)
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-  const CL = { dm: {}, uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
+  const CL = { seen: {}, seenRef: 0, sentInv: {}, invShown: new Set(), reqSeen: new Set(), dm: {}, uid: null, lobbies: [], members: {}, msgs: {}, reqIn: [], reqOut: [], sig: '' };
   const ERR_RU = {
     'not enough coins': 'Недостаточно монет', 'already owned': 'Уже куплено', 'not owned': 'Сначала купите это в магазине',
     'forbidden': 'Нет прав администратора', 'player not found': 'Игрок не найден', 'already friends': 'Вы уже друзья',
     'already in lobby': 'Вы уже состоите в лобби', 'lobby full': 'Лобби заполнено', 'wrong password': 'Неверный пароль',
     'lobby not found': 'Лобби не найдено', 'not owner': 'Только создатель может удалить лобби', 'not in lobby': 'Вы не в этом лобби',
     'no color credits': 'Нет смен цвета. Купите в магазине', 'icon too big': 'Картинка слишком большая', 'self': 'Нельзя добавить себя',
-    'no request': 'Заявка не найдена', 'already in party': 'Вы или игрок уже в лобби', 'not friends': 'Это не ваш друг', 'already searching': 'Поиск уже идёт', 'party busy': 'Напарник занят', 'not captain': 'Только капитан может это сделать', 'bad phase': 'Матч ещё не начался', 'not in match': 'Вы не в этом матче', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
+    'no request': 'Заявка не найдена', 'invites disabled': 'Игрок отключил приглашения в лобби', 'already in party': 'Вы или игрок уже в лобби', 'not friends': 'Это не ваш друг', 'already searching': 'Поиск уже идёт', 'party busy': 'Напарник занят', 'not captain': 'Только капитан может это сделать', 'bad phase': 'Матч ещё не начался', 'not in match': 'Вы не в этом матче', 'not logged in': 'Войдите в аккаунт', 'row-level security': 'Нет доступа'
   };
   function cloudErr(e) {
     const m = (e && e.message) || '';
@@ -1605,7 +1689,7 @@
   }
   function rowToLocal(r) {
     return {
-      _cloud: true, elo: r.elo | 0, matchesPlayed: r.matches_played | 0, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
+      _cloud: true, acceptInvites: r.accept_party_invites !== false, elo: r.elo | 0, matchesPlayed: r.matches_played | 0, nick: r.nick, avatar: r.avatar || null, banner: r.banner || null, prefix: r.prefix || null,
       verified: !!r.verified, snow: !!r.snow, nickChangedAt: r.nick_changed_at ? Date.parse(r.nick_changed_at) : 0,
       coins: r.coins | 0, frame: r.frame || null,
       owned: { frames: r.owned_frames || [], hideId: !!r.owned_hide_id, icon: !!r.owned_icon },
@@ -1673,6 +1757,22 @@
     CL.reqIn = r.data.filter(x => x.to_id === currentId).map(x => x.from_id);
     CL.reqOut = r.data.filter(x => x.from_id === currentId).map(x => x.to_id);
     await fetchProfiles(friends.concat(CL.reqIn, CL.reqOut), true);
+    const sr = await sb.from('profiles').select('id,last_seen,elo').in('id', friends.concat([currentId]));
+    if (!sr.error && sr.data) {
+      const seen = {}; let ref = 0; const uu = loadUsers();
+      sr.data.forEach(x => {
+        const t = Date.parse(x.last_seen) || 0;
+        seen[x.id] = t; if (t > ref) ref = t;
+        if (x.id !== currentId && uu[x.id]) uu[x.id].elo = x.elo;
+      });
+      CL.seen = seen; CL.seenRef = ref; saveJSON(USERS_KEY, uu);
+    }
+    CL.reqIn.forEach(id => {
+      if (CL.reqSeen.has(id)) return;
+      CL.reqSeen.add(id);
+      const f = getProfile(id);
+      showToast((f ? f.nick : 'Игрок') + ' хочет добавить вас в друзья', false);
+    });
     patchUser(currentId, { friends: friends });
     refreshFriendsCount();
   }
@@ -1722,7 +1822,7 @@
     CL.sig = sig;
     if (roomId) renderRoom(); else renderLobbyList();
   }
-  function afterLogin() { refreshSocial(); refreshParty(); refreshLobbies(); }
+  function afterLogin() { if (sb) sb.rpc('ping').then(() => {}); refreshSocial(); refreshParty(); refreshLobbies(); }
 
   function freshAccount() {
     return {
@@ -2251,18 +2351,6 @@
   function clearNotice() { $('playNotice').classList.add('hidden'); }
 
   // ===== ЛОББИ (ДРУЗЬЯ) =====
-  function renderParty() {
-    const p = getProfile(currentId);
-    const partner = p && p.party ? getProfile(p.party) : null;
-    if (p && p.party && !partner) patchUser(currentId, { party: null });
-    if (partner) {
-      $('partyBox').classList.remove('hidden');
-      $('partyNick').textContent = partner.nick;
-    } else {
-      $('partyBox').classList.add('hidden');
-    }
-  }
-
   $('partyLeave').addEventListener('click', async () => {
     await sb.rpc('party_leave');
     if (M.state === 'searching') { clearMatchTimers(); setPlayState('idle'); }
@@ -3769,112 +3857,283 @@
     renderFriends();
   });
 
+  // ===== ДРУЗЬЯ =====
+  const FX = { tab: 'friends', q: '', sig: '' };
+  function isOnline(id) { const s = CL.seen[id]; return !!s && (CL.seenRef - s) < 90000; }
+  function seenText(id) {
+    const s = CL.seen[id];
+    if (!s) return 'Не в сети';
+    const m = Math.floor((CL.seenRef - s) / 60000);
+    if (m < 1) return 'Был(а) только что';
+    if (m < 60) return 'Был(а) ' + m + ' мин назад';
+    const h = Math.floor(m / 60);
+    if (h < 24) return 'Был(а) ' + h + ' ч назад';
+    return 'Был(а) ' + Math.floor(h / 24) + ' дн. назад';
+  }
+  function fxAv(p, online) {
+    const w = mkEl('div', 'fx-avw');
+    const av = mkEl('div', 'fx-av');
+    fillAvatar(av, p ? p.avatar : null, p ? p.nick.charAt(0).toUpperCase() : '?');
+    w.appendChild(av);
+    if (online !== undefined) w.appendChild(mkEl('i', 'fx-dot' + (online ? ' on' : '')));
+    return w;
+  }
+  function fxName(p) {
+    const n = mkEl('div', 'fx-name');
+    if (p.prefix) n.appendChild(mkEl('span', 'prefix', p.prefix));
+    const nm = mkEl('span', 'nm', p.nick);
+    if (p.nickColor) nm.style.color = p.nickColor;
+    n.appendChild(nm);
+    if (p.verified && $('pVerify')) {
+      const v = document.createElement('img'); v.className = 'vbadge'; v.src = $('pVerify').getAttribute('src'); v.alt = ''; n.appendChild(v);
+    }
+    return n;
+  }
+  function fxBtn(text, cls, fn, disabled) {
+    const b = mkEl('button', 'fx-btn' + (cls ? ' ' + cls : ''), text);
+    b.type = 'button';
+    if (disabled) b.disabled = true;
+    b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+    return b;
+  }
+  function fxInfo(p, subText, subOn) {
+    const info = mkEl('div', 'fx-info');
+    info.appendChild(fxName(p));
+    const L = levelInfo(p.elo).lvl;
+    const meta = mkEl('div', 'fx-meta');
+    const lv = mkEl('span', 'fx-lvl', 'Ур. ' + L);
+    lv.style.color = levelColor(L); lv.style.borderColor = levelColor(L);
+    meta.appendChild(lv);
+    meta.appendChild(mkEl('span', '', p.elo + ' elo'));
+    info.appendChild(meta);
+    if (subText) info.appendChild(mkEl('div', 'fx-st' + (subOn ? ' on' : ''), subText));
+    info.addEventListener('click', () => openUserPage(p.id, p.nick, false));
+    return info;
+  }
+  function fxFriendCard(f, me) {
+    const on = isOnline(f.id);
+    const card = mkEl('div', 'fx-card' + (on ? ' on' : ''));
+    const top = mkEl('div', 'fx-top');
+    const av = fxAv(f, on);
+    av.addEventListener('click', () => openUserPage(f.id, f.nick, false));
+    top.appendChild(av);
+    top.appendChild(fxInfo(f, on ? 'В сети' : seenText(f.id), on));
+    card.appendChild(top);
+    const acts = mkEl('div', 'fx-acts');
+    acts.appendChild(fxBtn('Написать', '', () => openDM(f.id)));
+    const inParty = me.party === f.id;
+    const sent = CL.sentInv[f.id] && Date.now() - CL.sentInv[f.id] < 30000;
+    acts.appendChild(fxBtn(inParty ? 'В лобби' : (sent ? 'Отправлено' : 'В лобби +'), 'pri', () => inviteFriend(f.id), inParty || sent || !!me.party));
+    acts.appendChild(fxBtn('✕', 'del', async () => {
+      if (!confirm('Удалить ' + f.nick + ' из друзей?')) return;
+      await removeFriend(f.id);
+      renderFriends();
+    }));
+    card.appendChild(acts);
+    return card;
+  }
+  function fxPersonCard(id, subText, buttons) {
+    const p = getProfile(id);
+    const card = mkEl('div', 'fx-card');
+    const top = mkEl('div', 'fx-top');
+    top.appendChild(fxAv(p));
+    if (p) top.appendChild(fxInfo(p, subText, false));
+    else top.appendChild(mkEl('div', 'fx-info', 'Игрок'));
+    card.appendChild(top);
+    if (buttons.length) {
+      const acts = mkEl('div', 'fx-acts');
+      buttons.forEach(b => acts.appendChild(b));
+      card.appendChild(acts);
+    }
+    return card;
+  }
+
   function renderFriends() {
     if (!currentId) return;
     const me = getProfile(currentId);
-
-    const inv = $('invList');
-    inv.textContent = '';
-    if (!me.invites.length && !CL.reqIn.length) {
-      inv.appendChild(makeEmpty('Приглашений нет'));
-    } else {
-      CL.reqIn.forEach(fromId => {
-        const from = getProfile(fromId);
-        const row = document.createElement('div');
-        row.className = 'fr-row';
-        const av = document.createElement('div');
-        av.className = 'fr-av';
-        fillAvatar(av, from ? from.avatar : null, from ? from.nick.charAt(0).toUpperCase() : '?');
-        const info = document.createElement('div');
-        info.className = 'fr-info';
-        const b = document.createElement('b');
-        b.textContent = from ? from.nick : 'Игрок';
-        const s = document.createElement('small');
-        s.textContent = 'Хочет добавить вас в друзья';
-        info.appendChild(b); info.appendChild(s);
-        const acts = document.createElement('div');
-        acts.className = 'fr-acts';
-        const ok = document.createElement('button');
-        ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'Принять';
-        ok.addEventListener('click', () => acceptReq(fromId));
-        const no = document.createElement('button');
-        no.type = 'button'; no.textContent = 'Отказать';
-        no.addEventListener('click', () => declineReq(fromId));
-        acts.appendChild(ok); acts.appendChild(no);
-        row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-        inv.appendChild(row);
-      });
-      me.invites.forEach(i => {
-        const from = getProfile(i.from);
-        const row = document.createElement('div');
-        row.className = 'fr-row';
-        const av = document.createElement('div');
-        av.className = 'fr-av';
-        fillAvatar(av, from ? from.avatar : null, from ? from.nick.charAt(0).toUpperCase() : '?');
-        const info = document.createElement('div');
-        info.className = 'fr-info';
-        const b = document.createElement('b');
-        b.textContent = from ? from.nick : 'Игрок';
-        const s = document.createElement('small');
-        s.textContent = 'Приглашает в лобби';
-        info.appendChild(b); info.appendChild(s);
-        const acts = document.createElement('div');
-        acts.className = 'fr-acts';
-        const ok = document.createElement('button');
-        ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'Принять';
-        ok.addEventListener('click', () => acceptInvite(i.from));
-        const no = document.createElement('button');
-        no.type = 'button'; no.textContent = 'Отказать';
-        no.addEventListener('click', () => declineInvite(i.from));
-        acts.appendChild(ok); acts.appendChild(no);
-        row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-        inv.appendChild(row);
-      });
-    }
-
-    const list = $('friendList');
-    list.textContent = '';
     $('pFriends').textContent = String(me.friends.length);
-    if (!me.friends.length) {
-      list.appendChild(makeEmpty('Пока нет друзей. Добавьте игрока по ID или нику'));
+    const reqCount = CL.reqIn.length + me.invites.length;
+    const online = me.friends.filter(isOnline);
+    const sig = JSON.stringify([FX.tab, FX.q, me.friends, online, CL.reqIn, CL.reqOut, me.invites.map(i => i.from), me.party,
+      Object.keys(CL.sentInv).map(k => CL.sentInv[k] && Date.now() - CL.sentInv[k] < 30000 ? k : ''),
+      me.friends.map(id => { const f = getProfile(id); return f ? [f.nick, f.elo, !!f.avatar] : 0; })]);
+    if (sig === FX.sig) return;
+    FX.sig = sig;
+
+    const tabs = $('fxTabs');
+    tabs.textContent = '';
+    [['friends', 'Друзья', me.friends.length], ['requests', 'Заявки', reqCount]].forEach(t => {
+      const b = mkEl('button', 'fx-tab' + (FX.tab === t[0] ? ' on' : ''));
+      b.type = 'button';
+      b.appendChild(mkEl('span', '', t[1]));
+      b.appendChild(mkEl('i', 'fx-cnt' + (t[0] === 'requests' && t[2] ? ' hot' : ''), String(t[2])));
+      b.addEventListener('click', () => { FX.tab = t[0]; renderFriends(); });
+      tabs.appendChild(b);
+    });
+    $('fxSearchWrap').classList.toggle('hidden', FX.tab !== 'friends' || !me.friends.length);
+
+    const body = $('fxBody');
+    body.textContent = '';
+    if (FX.tab === 'friends') {
+      if (!me.friends.length) {
+        const e = mkEl('div', 'fx-empty');
+        e.appendChild(mkEl('b', '', 'Пока нет друзей'));
+        e.appendChild(mkEl('div', '', 'Найдите игрока по ID или нику и отправьте заявку'));
+        const b = mkEl('button', 'btn-small', 'Добавить друга');
+        b.type = 'button';
+        b.addEventListener('click', () => $('addInput').focus());
+        e.appendChild(b);
+        body.appendChild(e);
+        return;
+      }
+      const q = FX.q.trim().toLowerCase();
+      const list = me.friends.map(id => getProfile(id)).filter(Boolean)
+        .filter(f => !q || f.nick.toLowerCase().indexOf(q) !== -1 || f.id.toLowerCase().indexOf(q) !== -1)
+        .sort((x, y) => (isOnline(y.id) - isOnline(x.id)) || x.nick.localeCompare(y.nick));
+      const sum = mkEl('div', 'fx-sum');
+      sum.append('В сети: ');
+      sum.appendChild(mkEl('b', '', String(online.length)));
+      sum.append(' из ' + me.friends.length);
+      body.appendChild(sum);
+      if (!list.length) body.appendChild(makeEmpty('Никого не найдено'));
+      list.forEach(f => body.appendChild(fxFriendCard(f, me)));
       return;
     }
-    me.friends.forEach(fid => {
-      const f = getProfile(fid);
-      if (!f) return;
-      const row = document.createElement('div');
-      row.className = 'fr-row';
-      const av = document.createElement('div');
-      av.className = 'fr-av';
-      fillAvatar(av, f.avatar, f.nick.charAt(0).toUpperCase());
-      const info = document.createElement('div');
-      info.className = 'fr-info';
-      const b = document.createElement('b');
-      b.textContent = f.nick;
-      const s = document.createElement('small');
-      s.textContent = 'ID: ' + f.id + ' · ' + f.elo + ' elo';
-      info.appendChild(b); info.appendChild(s);
-      info.addEventListener('click', () => openUserPage(f.id, f.nick, false));
-      const acts = document.createElement('div');
-      acts.className = 'fr-acts';
-      const chat = document.createElement('button');
-      chat.type = 'button'; chat.textContent = 'Чат';
-      chat.addEventListener('click', () => openDM(f.id));
-      const lobby = document.createElement('button');
-      lobby.type = 'button'; lobby.className = 'primary'; lobby.textContent = 'В лобби';
-      lobby.disabled = !!me.party;
-      lobby.addEventListener('click', () => inviteFriend(f.id));
-      const del = document.createElement('button');
-      del.type = 'button'; del.textContent = 'Удалить';
-      del.addEventListener('click', async () => {
-        if (!confirm('Удалить ' + f.nick + ' из друзей?')) return;
-        await removeFriend(f.id);
-        renderFriends();
-      });
-      acts.appendChild(chat); acts.appendChild(lobby); acts.appendChild(del);
-      row.appendChild(av); row.appendChild(info); row.appendChild(acts);
-      list.appendChild(row);
+
+    if (!CL.reqIn.length && !me.invites.length && !CL.reqOut.length) {
+      const e = mkEl('div', 'fx-empty');
+      e.appendChild(mkEl('b', '', 'Пока тихо'));
+      e.appendChild(mkEl('div', '', 'Здесь появятся заявки в друзья и приглашения в лобби'));
+      body.appendChild(e);
+      return;
+    }
+    if (me.invites.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Приглашения в лобби'));
+      me.invites.forEach(i => body.appendChild(fxPersonCard(i.from, 'Приглашает вас в лобби', [
+        fxBtn('Принять', 'ok', () => acceptInvite(i.from)),
+        fxBtn('Отклонить', '', () => declineInvite(i.from))
+      ])));
+    }
+    if (CL.reqIn.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Заявки в друзья'));
+      CL.reqIn.forEach(id => body.appendChild(fxPersonCard(id, 'Хочет добавить вас в друзья', [
+        fxBtn('Принять', 'ok', () => acceptReq(id)),
+        fxBtn('Отклонить', '', () => declineReq(id))
+      ])));
+    }
+    if (CL.reqOut.length) {
+      body.appendChild(mkEl('div', 'fx-sec', 'Отправленные заявки'));
+      CL.reqOut.forEach(id => body.appendChild(fxPersonCard(id, 'Ожидает ответа', [])));
+    }
+  }
+  $('fxSearch').addEventListener('input', function () { FX.q = this.value; renderFriends(); });
+  $('playFriendsEntry').addEventListener('click', () => { FX.sig = ''; });
+
+  // ----- Выбор друга для приглашения в лобби -----
+  function openInvitePicker() {
+    const me = getProfile(currentId);
+    let ov = $('fxPick');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'fxPick';
+      ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.add('hidden'); });
+      document.body.appendChild(ov);
+    }
+    ov.classList.remove('hidden');
+    ov.textContent = '';
+    const sheet = mkEl('div', 'sheet');
+    sheet.appendChild(mkEl('h3', '', 'Пригласить в лобби'));
+    const list = me.friends.map(id => getProfile(id)).filter(Boolean)
+      .sort((x, y) => (isOnline(y.id) - isOnline(x.id)) || x.nick.localeCompare(y.nick));
+    if (!list.length) {
+      const e = mkEl('div', 'fx-empty');
+      e.appendChild(mkEl('b', '', 'Нет друзей'));
+      e.appendChild(mkEl('div', '', 'Сначала добавьте друзей'));
+      sheet.appendChild(e);
+    }
+    list.forEach(f => {
+      const on = isOnline(f.id);
+      const card = mkEl('div', 'fx-card' + (on ? ' on' : ''));
+      const top = mkEl('div', 'fx-top');
+      top.appendChild(fxAv(f, on));
+      top.appendChild(fxInfo(f, on ? 'В сети' : seenText(f.id), on));
+      const sent = CL.sentInv[f.id] && Date.now() - CL.sentInv[f.id] < 30000;
+      const b = fxBtn(sent ? 'Отправлено' : 'Позвать', 'pri', async () => {
+        await inviteFriend(f.id);
+        ov.classList.add('hidden');
+      }, sent);
+      b.style.flex = '0 0 auto'; b.style.padding = '10px 14px';
+      top.appendChild(b);
+      card.appendChild(top);
+      sheet.appendChild(card);
     });
+    const close = fxBtn('Закрыть', '', () => ov.classList.add('hidden'));
+    close.style.width = '100%'; close.style.marginTop = '4px';
+    sheet.appendChild(close);
+    ov.appendChild(sheet);
+  }
+
+  // ----- Карточка лобби на экране «Играть» -----
+  function renderParty() {
+    const p = currentId && getProfile(currentId);
+    if (!p) return;
+    const partner = p.party ? getProfile(p.party) : null;
+    const meSlot = $('pcMe');
+    meSlot.textContent = '';
+    meSlot.appendChild(fxAv(p, true));
+    meSlot.appendChild(mkEl('b', '', p.nick));
+    meSlot.appendChild(mkEl('small', '', 'Вы'));
+    const ps = $('pcP');
+    ps.textContent = '';
+    ps.classList.toggle('empty', !partner);
+    if (partner) {
+      ps.appendChild(fxAv(partner, isOnline(partner.id)));
+      ps.appendChild(mkEl('b', '', partner.nick));
+      ps.appendChild(mkEl('small', '', partner.elo + ' elo'));
+    } else {
+      ps.appendChild(mkEl('div', 'plus', '+'));
+      ps.appendChild(mkEl('b', '', 'Пригласить'));
+      ps.appendChild(mkEl('small', '', 'друга в лобби'));
+    }
+    $('pcCount').textContent = (partner ? 2 : 1) + '/2';
+    $('partyCard').classList.toggle('full', !!partner);
+    $('pcHint').textContent = partner ? 'Вы ищете матч вместе и попадёте в одну команду' : 'Позовите друга, чтобы играть в паре';
+    $('partyLeave').classList.toggle('hidden', !partner);
+  }
+  $('pcP').addEventListener('click', () => {
+    const p = getProfile(currentId);
+    if (p && p.party) { const f = getProfile(p.party); if (f) openUserPage(f.id, f.nick, false); }
+    else openInvitePicker();
+  });
+
+  // ----- Уведомления о приглашениях -----
+  function fxPopupClose(id) {
+    const el = document.querySelector('#fxPop [data-from="' + String(id).replace(/"/g, '') + '"]');
+    if (!el) return;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 260);
+  }
+  function fxPopup(fromId) {
+    const f = getProfile(fromId);
+    let box = $('fxPop');
+    if (!box) { box = document.createElement('div'); box.id = 'fxPop'; document.body.appendChild(box); }
+    const pop = mkEl('div', 'fx-pop');
+    pop.dataset.from = fromId;
+    const row = mkEl('div', 'row');
+    row.appendChild(fxAv(f));
+    const t = mkEl('div', '');
+    t.appendChild(mkEl('div', 'tt', 'ПРИГЛАШЕНИЕ В ЛОББИ'));
+    t.appendChild(mkEl('div', 'tx', (f ? f.nick : 'Игрок') + ' зовёт вас играть'));
+    row.appendChild(t);
+    pop.appendChild(row);
+    const acts = mkEl('div', 'fx-acts');
+    acts.style.marginTop = '0';
+    acts.appendChild(fxBtn('Принять', 'ok', async () => { fxPopupClose(fromId); await acceptInvite(fromId); }));
+    acts.appendChild(fxBtn('Отклонить', '', async () => { fxPopupClose(fromId); await declineInvite(fromId); }));
+    pop.appendChild(acts);
+    box.appendChild(pop);
+    setTimeout(() => fxPopupClose(fromId), 25000);
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {}
   }
 
   async function refreshParty() {
@@ -3885,6 +4144,15 @@
     const partner = r.data.partner || null;
     await fetchProfiles(inv.concat(partner ? [partner] : []), true);
     patchUser(currentId, { party: partner, invites: inv.map(id => ({ from: id, mode: playMode, at: Date.now() })) });
+    const allow = getProfile(currentId).acceptInvites !== false;
+    inv.forEach(id => {
+      if (!allow || CL.invShown.has(id)) return;
+      CL.invShown.add(id);
+      fxPopup(id);
+    });
+    Array.from(CL.invShown).forEach(id => {
+      if (inv.indexOf(id) === -1) { CL.invShown.delete(id); fxPopupClose(id); }
+    });
     renderParty();
   }
 
@@ -3892,14 +4160,18 @@
     const me = getProfile(currentId);
     if (me.party) return setAddMsg('Вы уже в лобби', true);
     const r = await sb.rpc('party_invite', { p_to: fid });
-    if (r.error) return setAddMsg(cloudErr(r.error), true);
-    setAddMsg('Приглашение отправлено', false);
+    if (r.error) return showToast(cloudErr(r.error), true);
+    CL.sentInv[fid] = Date.now();
+    setTimeout(() => { FX.sig = ''; if (!$('friendsPage').classList.contains('hidden')) renderFriends(); }, 30500);
+    FX.sig = '';
+    showToast('Приглашение отправлено', false);
+    if (!$('friendsPage').classList.contains('hidden')) renderFriends();
   }
 
   async function acceptInvite(fromId) {
     const r = await sb.rpc('party_accept', { p_from: fromId });
-    if (r.error) setAddMsg(cloudErr(r.error), true);
-    else { const f = getProfile(fromId); setAddMsg('Вы в лобби с ' + (f ? f.nick : 'другом'), false); }
+    if (r.error) showToast(cloudErr(r.error), true);
+    else { const f = getProfile(fromId); showToast('Вы в лобби с ' + (f ? f.nick : 'другом'), false); }
     await refreshParty();
     renderFriends();
   }
@@ -4054,6 +4326,7 @@
     if (!p) return;
     $('setNick').value = p.nick;
     $('setSnow').checked = !!p.snow;
+    $('setInvites').checked = p.acceptInvites !== false;
     renderSettingsShop();
     $('setMsg').textContent = '';
     fillNickState(p);
@@ -4092,6 +4365,12 @@
   $('setSnow').addEventListener('change', function () {
     patchUserCloud(currentId, { snow: this.checked }, { snow: this.checked });
     applySnow(this.checked);
+  });
+
+  $('setInvites').addEventListener('change', function () {
+    patchUserCloud(currentId, { acceptInvites: this.checked }, { accept_party_invites: this.checked });
+    if (!this.checked) { CL.invShown.forEach(id => fxPopupClose(id)); }
+    showToast(this.checked ? 'Приглашения в лобби включены' : 'Приглашения в лобби выключены', false);
   });
 
   $('setBannerBtn').addEventListener('click', () => $('setBannerFile').click());
@@ -4246,7 +4525,7 @@
     closeLobbyRoom();
     adminOK = false;
     if (sb) setTimeout(() => sb.auth.signOut(), 300);
-    CL.uid = null; CL.dm = {}; CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
+    CL.uid = null; CL.dm = {}; CL.seen = {}; CL.sentInv = {}; CL.reqSeen = new Set(); CL.invShown = new Set(); FX.sig = ''; document.querySelectorAll('#fxPop .fx-pop').forEach(e => e.remove()); CL.reqIn = []; CL.reqOut = []; CL.lobbies = []; CL.msgs = {};
     setSession(null);
     currentId = null;
     form.reset();
@@ -4261,6 +4540,7 @@
   // ----- Старт -----
   setAuthMode('login');
   setInterval(() => { pollCloud().catch(() => {}); }, 4000);
+  setInterval(() => { if (sb && currentId) sb.rpc('ping').then(() => {}); }, 30000);
   (async () => {
     if (!sb) { errBox.textContent = 'Supabase не настроен: впишите SUPABASE_URL и SUPABASE_KEY в index.html'; return; }
     try {
