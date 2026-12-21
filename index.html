@@ -757,6 +757,39 @@
   .adm-coin-row input { flex: 1; min-width: 0; }
 </style>
 <style>.st-n{display:none !important}</style>
+<style>
+.ld-pod { display: grid; grid-template-columns: 1fr 1.2fr 1fr; align-items: start; gap: 6px; margin: 4px 0 20px; }
+.ld-p { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; cursor: pointer; }
+.ld-p.p1 { order: 2; }
+.ld-p.p2 { order: 1; margin-top: 38px; }
+.ld-p.p3 { order: 3; margin-top: 38px; }
+.ld-avw { position: relative; margin-bottom: 14px; }
+.ld-av { border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2);
+  font-weight: 800; color: var(--orange-2); border: 3px solid var(--line); }
+.ld-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.p1 .ld-av { width: 104px; height: 104px; font-size: 40px; border-color: #ffc23a; box-shadow: 0 0 22px rgba(255,194,58,.35); }
+.p2 .ld-av { width: 78px; height: 78px; font-size: 30px; border-color: #c9d3dc; }
+.p3 .ld-av { width: 78px; height: 78px; font-size: 30px; border-color: #d08a54; }
+.ld-medal { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); min-width: 26px; height: 26px; padding: 0 7px;
+  border-radius: 99px; display: grid; place-items: center; font-size: 13px; font-weight: 900; color: #111; border: 2px solid var(--bg); }
+.p1 .ld-medal { background: #ffc23a; }
+.p2 .ld-medal { background: #c9d3dc; }
+.p3 .ld-medal { background: #d08a54; }
+.ld-crown { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); width: 26px; height: 26px; color: #ffc23a; }
+.ld-pn { font-weight: 800; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-pe { font-weight: 800; font-size: 14px; color: var(--orange); margin-top: 2px; }
+.ld-pe small, .ld-elo small { font-size: 11px; color: var(--muted); font-weight: 700; margin-left: 2px; }
+.ld-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 10px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; cursor: pointer; }
+.ld-row .ld-av { width: 40px; height: 40px; font-size: 16px; border-width: 2px; flex-shrink: 0; }
+.ld-nick { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-elo { font-weight: 800; color: var(--orange); white-space: nowrap; }
+.ld-rank { min-width: 38px; text-align: right; font-weight: 900; color: var(--muted); }
+.ld-row.me { border-color: var(--orange); }
+.ld-me { position: sticky; bottom: 76px; z-index: 6; margin-top: 12px; background: var(--surface-2); border-color: var(--orange);
+  box-shadow: 0 -6px 18px rgba(0,0,0,.45); }
+.ld-me .ld-rank { color: var(--orange); font-size: 17px; }
+</style>
 </head>
 <body>
 <div class="toast" id="toast" role="status"></div>
@@ -903,7 +936,7 @@
     <!-- Лидеры -->
     <div class="screen" id="scr-leaders">
       <h2>Лидеры</h2>
-      <div class="empty">Рейтинг появится после первых подтверждённых матчей</div>
+      <div id="ldBody"><div class="empty">Загрузка…</div></div>
     </div>
 
     <!-- Друзья -->
@@ -2071,8 +2104,101 @@
     if (name === 'play') { renderParty(); refreshBlock(); }
     if (name === 'play') refreshFriendsCount();
     if (name === 'shop') renderShop();
+    if (name === 'leaders') loadLeaders();
     if (name === 'profile') { renderProfile(); refreshFriendsCount(); }
   }
+
+
+  // ===== ЛИДЕРЫ =====
+  const LD = { busy: false, avatars: {} };
+  function ldAvatar(id, nick, avatarKey) {
+    const av = mkEl('div', 'ld-av');
+    av.dataset.pid = id;
+    fillAvatar(av, LD.avatars[id] || null, (nick || '?').charAt(0).toUpperCase());
+    return av;
+  }
+  function ldFmt(n) { return Number(n || 0).toLocaleString('ru-RU'); }
+  function ldOpen(id, nick) { if (id !== currentId) openUserPage(id, nick, false); }
+
+  function ldPodium(row, place) {
+    const d = mkEl('div', 'ld-p p' + place);
+    const w = mkEl('div', 'ld-avw');
+    if (place === 1) w.appendChild(svgIcon('i-crown', 'ld-crown'));
+    w.appendChild(ldAvatar(row.id, row.nick));
+    w.appendChild(mkEl('div', 'ld-medal', String(place)));
+    d.appendChild(w);
+    const n = mkEl('div', 'ld-pn', row.nick);
+    if (row.nick_color) n.style.color = row.nick_color;
+    d.appendChild(n);
+    const e = mkEl('div', 'ld-pe', ldFmt(row.elo));
+    e.appendChild(mkEl('small', '', 'elo'));
+    d.appendChild(e);
+    d.addEventListener('click', () => ldOpen(row.id, row.nick));
+    return d;
+  }
+
+  function ldRow(row, place, cls) {
+    const r = mkEl('div', 'ld-row' + (cls ? ' ' + cls : '') + (row.id === currentId ? ' me' : ''));
+    r.appendChild(ldAvatar(row.id, row.nick));
+    const n = mkEl('div', 'ld-nick', row.nick + (row.id === currentId ? ' (вы)' : ''));
+    if (row.nick_color) n.style.color = row.nick_color;
+    r.appendChild(n);
+    const e = mkEl('div', 'ld-elo', ldFmt(row.elo));
+    e.appendChild(mkEl('small', '', 'elo'));
+    r.appendChild(e);
+    r.appendChild(mkEl('div', 'ld-rank', place));
+    r.addEventListener('click', () => ldOpen(row.id, row.nick));
+    return r;
+  }
+
+  async function loadLeaders() {
+    const box = $('ldBody');
+    if (!box || !sb || !currentId || LD.busy) return;
+    LD.busy = true;
+    try {
+      const r = await sb.from('profiles').select('id,nick,elo,nick_color')
+        .order('elo', { ascending: false }).order('created_at', { ascending: true }).limit(200);
+      if (r.error) { box.textContent = ''; box.appendChild(makeEmpty('Не удалось загрузить рейтинг')); return; }
+      const rows = r.data;
+      const me = getProfile(currentId);
+      const idx = rows.findIndex(x => x.id === currentId);
+      let myPlace;
+      if (idx !== -1) myPlace = idx + 1;
+      else {
+        const c = await sb.from('profiles').select('id', { count: 'exact', head: true }).gt('elo', me.elo);
+        myPlace = (c.count || 0) + 1;
+      }
+      box.textContent = '';
+      if (!rows.length) { box.appendChild(makeEmpty('Пока нет игроков')); return; }
+      const pod = mkEl('div', 'ld-pod');
+      rows.slice(0, 3).forEach((row, i) => pod.appendChild(ldPodium(row, i + 1)));
+      box.appendChild(pod);
+      rows.slice(3).forEach((row, i) => box.appendChild(ldRow(row, i + 4)));
+      const meRow = idx !== -1 ? rows[idx] : { id: currentId, nick: me.nick, elo: me.elo, nick_color: me.nickColor };
+      box.appendChild(ldRow(meRow, myPlace, 'ld-me'));
+      loadLeaderAvatars(rows.map(x => x.id).concat(idx === -1 ? [currentId] : []));
+    } catch (e) {
+    } finally {
+      LD.busy = false;
+    }
+  }
+
+  async function loadLeaderAvatars(ids) {
+    const todo = ids.filter(id => !(id in LD.avatars));
+    for (let i = 0; i < todo.length; i += 25) {
+      const chunk = todo.slice(i, i + 25);
+      const r = await sb.from('profiles').select('id,avatar').in('id', chunk);
+      if (r.error) return;
+      r.data.forEach(x => {
+        LD.avatars[x.id] = x.avatar || '';
+        if (!x.avatar) return;
+        document.querySelectorAll('#ldBody .ld-av[data-pid="' + x.id.replace(/"/g, '') + '"]').forEach(el => {
+          fillAvatar(el, x.avatar, '');
+        });
+      });
+    }
+  }
+  setInterval(() => { if ($('scr-leaders').classList.contains('active')) loadLeaders(); }, 20000);
 
   // ===== БЛОКИРОВКИ И НАКАЗАНИЯ =====
   function blockedRemaining() {
